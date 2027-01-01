@@ -1,0 +1,245 @@
+@font-face { font-family: Mukta; font-weight: 400; src: url(/mukta-400.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Mukta; font-weight: 600; src: url(/mukta-600.woff2) format("woff2"); font-display: swap; }
+
+:root {
+  --ground: #0e1319;
+  --panel: #161d26;
+  --raised: #202a36;
+  --line: #2b3745;
+  --ink: #e6ebf0;
+  --muted: #9dabba;
+  --bid: #13273f;       /* behind bids */
+  --bid-ink: #a9cdf8;
+  --offer: #3a1a20;     /* behind offers */
+  --offer-ink: #f6b3b3;
+  --buy: #1f62c8;       /* buttons, with white on them */
+  --sell: #b92c37;
+  --yours: #f2c84b;     /* only ever marks something of yours */
+  --up: #4cc38a;        /* price changes only, always with a plus or minus sign */
+  --down: #ff8080;
+  --warn: #ffb385;
+}
+@media (min-width: 1600px) { html { font-size: 112.5%; } }
+@media (min-width: 1900px) { html { font-size: 125%; } }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font: 1rem/1.35 Mukta, sans-serif; font-variant-numeric: tabular-nums;
+}
+h1, h2, p, dl, dd { margin: 0; }
+h2 { font-size: 1rem; font-weight: 600; }
+a { color: inherit; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; }
+button:disabled { cursor: default; opacity: .55; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+header {
+  display: flex; align-items: center; gap: 1.5rem; min-height: 3.25rem; padding: .3rem 1rem;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.home { font-weight: 600; font-size: 1.15rem; text-decoration: none; margin-right: auto; }
+#me { display: flex; gap: 1.5rem; text-align: right; line-height: 1.15; }
+#me dt { color: var(--muted); font-size: .85rem; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#me dd { font-weight: 600; }
+#join-open, #join button[type=submit] { background: var(--ink); color: var(--ground); font-weight: 600; padding: .45rem 1rem; border-radius: 3px; }
+#notice { padding: .4rem 1rem; background: var(--raised); color: var(--warn); }
+#notice:empty { display: none; }
+
+main { display: grid; gap: .5rem; padding: .5rem; }
+.panel { background: var(--panel); min-width: 0; padding: .6rem .75rem .75rem; }
+.scroll { overflow: auto; overscroll-behavior: contain; }
+.empty { color: var(--muted); padding: .4rem 0; max-width: 60ch; }
+
+table { width: 100%; border-collapse: collapse; }
+th { font-weight: 400; color: var(--muted); font-size: .85rem; }
+th, td { text-align: right; padding: .12rem .6rem; white-space: nowrap; }
+.scroll th { position: sticky; top: 0; background: var(--panel); }
+.scroll th:first-child, .scroll td:first-child { padding-left: 0; }
+.scroll td { border-top: 1px solid var(--line); }
+.left { text-align: left; }
+.bid { background: var(--bid); color: var(--bid-ink); }
+.offer { background: var(--offer); color: var(--offer-ink); }
+.side-buy { color: var(--bid-ink); }
+.side-sell { color: var(--offer-ink); }
+td.mine { box-shadow: inset 3px 0 var(--yours); }
+
+/* A price you can trade at. It fills its cell, so the whole cell can be pressed. */
+.price { display: block; width: 100%; padding: .12rem .6rem; background: none; text-align: right; font-weight: 600; }
+td:has(> .price) { padding: 0; }
+.price:hover { background: #ffffff1f; }
+.price:focus-visible { outline-offset: -2px; }
+.cancel { background: var(--raised); padding: 0 .6rem; border-radius: 3px; }
+.cancel:hover { background: var(--line); }
+
+/* Market screen: one row for each stock */
+#market { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#market .scroll { height: 9.25rem; }
+#trades-count { font-weight: 400; color: var(--muted); margin-left: .5rem; }
+.bots-top { display: flex; justify-content: space-between; align-items: center; }
+#bots-switch { background: var(--ink); color: var(--ground); font-weight: 600; padding: 0 .9rem; border-radius: 3px; }
+/* The stress test: one row. The figures join it once there are any. */
+#stress-panel { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 2rem; padding-block: .4rem; }
+.stress-top { display: flex; align-items: baseline; gap: .75rem; min-width: 18rem; }
+#stress-left { color: var(--muted); }
+#stress-sizes { display: flex; align-items: center; gap: .25rem; margin-left: auto; }
+#stress-sizes span { color: var(--muted); margin-right: .25rem; }
+#stress-sizes button { background: var(--raised); padding: 0 .9rem; border-radius: 3px; }
+#stress-sizes button:not(:disabled):hover { background: var(--line); }
+#stress-sizes [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--ink); }
+#stress-sizes #stress-stop { background: var(--ink); color: var(--ground); font-weight: 600; margin-left: .5rem; }
+#stress-result { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 2rem; }
+#stress-result dl { display: flex; gap: 2rem; line-height: 1.15; }
+#stress-result dt { font-size: .85rem; }
+/* Room for the longest figure, so that nothing moves as they change. */
+#stress-result dd { font-weight: 600; font-size: 1.15rem; min-width: 5.5rem; }
+#stress-line { flex: 1 1 12rem; }
+#stress-line svg { display: block; width: 100%; height: 2.4rem; }
+#stress-note { color: var(--muted); font-size: .85rem; }
+#grid-panel { grid-column: 1 / -1; padding: 0 0 .25rem; }
+#grid th, #grid td { padding: .35rem .75rem; }
+#grid thead th { padding: 0; }
+#grid thead th.trend { text-align: left; padding: .5rem .75rem; }
+#grid thead button { display: flex; justify-content: flex-end; align-items: center; gap: .4rem; width: 100%; padding: .5rem .75rem; background: none; font-size: .85rem; }
+#grid thead .name button { flex-direction: row-reverse; }
+#grid thead button:hover, #grid [aria-sort] button { color: var(--ink); }
+/* The room is always there, so that sorting does not move the headings. */
+#grid thead button::before { content: "▼" / ""; font-size: .65rem; visibility: hidden; }
+#grid [aria-sort] button::before { visibility: visible; }
+#grid [aria-sort=ascending] button::before { content: "▲" / ""; }
+#grid tbody tr { border-top: 1px solid var(--line); cursor: pointer; }
+#grid tbody tr:hover { background: var(--raised); }
+#grid .name { text-align: left; width: 22%; }
+#grid .name a { display: block; text-decoration: none; font-size: 1rem; font-weight: 600; color: var(--ink); }
+#grid .name small { display: block; font-size: .85rem; font-weight: 400; color: var(--muted); }
+#grid .trend { width: 26%; }
+#grid .last { font-weight: 600; font-size: 1.15rem; }
+/* Drawn again with every trade, so a press must land on the cell behind it. */
+#grid svg { display: block; width: 100%; height: 2.4rem; pointer-events: none; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+svg .up, svg .down, svg .same { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+svg .opening { stroke: var(--muted); stroke-dasharray: 2 4; }
+
+/* Bids and offers meet in the middle. */
+#book th:nth-child(2) { color: var(--bid-ink); }
+#book th:nth-child(3) { color: var(--offer-ink); }
+#book th:nth-child(3), #book th:nth-child(4), .offer, .offer .price { text-align: left; }
+
+/* Stock page */
+#stock {
+  grid-template-columns: repeat(3, 1fr) minmax(18rem, 22rem);
+  grid-template-areas: "head head head ticket" "chart chart chart ticket" "facts book trades orders";
+}
+#stock-head { grid-area: head; padding: .4rem .75rem; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.5rem; }
+.back { flex-basis: 100%; color: var(--muted); }
+#stock h1 { font-size: 1.5rem; font-weight: 600; }
+#stock-code { color: var(--muted); font-weight: 400; }
+#stock-last { font-size: 2rem; font-weight: 600; }
+#chart-panel { grid-area: chart; }
+#ticket-panel { grid-area: ticket; }
+#facts-panel { grid-area: facts; }
+#book-panel { grid-area: book; }
+#stock-trades-panel { grid-area: trades; }
+#stock-orders-panel { grid-area: orders; }
+#stock .scroll { max-height: 17.5rem; }
+.chart-top { display: flex; justify-content: space-between; align-items: center; }
+#ranges { display: flex; }
+#ranges button { background: none; color: var(--muted); padding: .2rem .8rem; border-bottom: 2px solid transparent; }
+#ranges [aria-pressed=true] { color: var(--ink); border-color: var(--ink); }
+#chart { height: clamp(15rem, 44vh, 32rem); position: relative; touch-action: pan-y; }
+#chart svg { display: block; width: 100%; height: 100%; }
+#chart text { fill: var(--muted); font-size: .85rem; }
+#chart .grid { stroke: var(--line); }
+#chart .cross { stroke: var(--muted); }
+#chart .dot { fill: var(--ink); stroke: var(--panel); stroke-width: 2; }
+#chart .reading {
+  position: absolute; top: 0; left: 0; pointer-events: none; white-space: nowrap;
+  background: var(--raised); padding: .2rem .6rem; font-size: .9rem;
+}
+#facts div, #ticket dl div { display: flex; justify-content: space-between; padding: .15rem 0; }
+#facts div + div { border-top: 1px solid var(--line); }
+dt { color: var(--muted); }
+#book td { width: 25%; }
+#book td:empty::after { content: "\a0"; }
+#phone-bar { display: none; }
+
+/* The order form */
+#ticket label:not(.sides label), #join label { display: block; margin-top: .75rem; color: var(--muted); }
+.sides { display: grid; grid-template-columns: 1fr 1fr; border: 0; padding: 0; margin: .6rem 0 0; }
+.sides input { position: absolute; opacity: 0; }
+.sides span { display: block; text-align: center; padding: .45rem; background: var(--raised); color: var(--muted); font-weight: 600; cursor: pointer; }
+.sides .buy input:checked + span { background: var(--buy); color: #fff; }
+.sides .sell input:checked + span { background: var(--sell); color: #fff; }
+.sides input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+#price, #quantity, #name {
+  width: 100%; padding: .45rem .6rem; background: var(--ground); border: 1px solid #66778a; border-radius: 3px;
+  font-size: 1.15rem;
+}
+[aria-invalid=true] { border-color: var(--warn) !important; }
+.problem { color: var(--warn); }
+#ticket dl { margin-top: .75rem; }
+#send { width: 100%; margin-top: .75rem; padding: .6rem; font-weight: 600; border-radius: 3px; background: var(--buy); color: #fff; }
+#ticket[data-side=sell] #send { background: var(--sell); }
+#result { margin-top: .6rem; min-height: 2.7em; }
+#result.problem { color: var(--warn); }
+
+dialog { background: var(--panel); color: inherit; border: 1px solid #66778a; padding: 1rem; width: min(24rem, 100vw - 1rem); }
+dialog::backdrop { background: #05080bb3; }
+dialog form[method=dialog] { float: right; }
+.close { background: none; text-decoration: underline; color: var(--muted); padding: 0 .25rem; }
+#join p { margin-top: .4rem; }
+#join button[type=submit] { width: 100%; margin-top: .9rem; }
+
+@media (max-width: 1100px) {
+  #market { grid-template-columns: 1fr 1fr; }
+  #bots-panel { grid-column: 1 / -1; }
+  #market #bots { height: auto; max-height: none; }
+  #stock {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: "head head" "chart chart" "ticket book" "orders trades" "facts facts";
+  }
+}
+@media (max-width: 700px) {
+  header { gap: .9rem; padding-inline: .75rem; }
+  #me { gap: .9rem; }
+  main { padding-inline: 0; }
+  #market { grid-template-columns: minmax(0, 1fr); }
+  #market .scroll { height: auto; max-height: 14rem; }
+  /* Like a phone app: name, line, price, and the change in per cent. */
+  #grid .roomy { display: none; }
+  #grid th, #grid td, #grid thead button, #grid thead th.trend { padding-inline: .4rem; }
+  #grid .name { width: auto; }
+  #grid tbody .name, #grid thead .name button { padding-left: .75rem; }
+  #grid td.percent, #grid thead .percent button { padding-right: .75rem; }
+  #grid tbody .name small { max-width: 7.5rem; overflow: hidden; text-overflow: ellipsis; }
+  #grid .last { font-size: 1rem; }
+  .scroll th, .scroll td { padding-inline: .35rem; }
+  .cancel { padding: .4rem .7rem; }
+  #bots-switch { padding: .4rem .9rem; }
+  .stress-top { min-width: 0; width: 100%; justify-content: space-between; }
+  #stress-sizes { margin-left: 0; flex-wrap: wrap; }
+  #stress-sizes button { padding: .4rem .7rem; }
+  #stress-result dl { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem 1rem; width: 100%; }
+  #stress-line, #stress-note { flex-basis: 100%; }
+  #stock {
+    grid-template-columns: minmax(0, 1fr); padding-bottom: 5rem;
+    grid-template-areas: "head" "chart" "orders" "book" "facts" "trades";
+  }
+  #ticket-panel { display: none; }
+  #chart { height: 15rem; }
+  #phone-bar {
+    position: fixed; inset: auto 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem;
+    padding: .6rem .75rem calc(.6rem + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line);
+  }
+  #phone-bar button { padding: .7rem; font-weight: 600; color: #fff; border-radius: 3px; }
+  #phone-bar .buy { background: var(--buy); }
+  #phone-bar .sell { background: var(--sell); }
+}
+@media (max-width: 360px) {
+  #grid tbody .name small { max-width: 5.5rem; }
+  #grid th, #grid td, #grid thead button, #grid thead th.trend { padding-inline: .25rem; }
+}

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 288" role="img" aria-label="The whole market, for one request. Mixed orders, shorter is better. Grey is the market with the finished engine. Each column has its own scale." font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="860" height="288" rx="6" fill="#ffffff"/>
+<text x="20.0" y="32.0" fill="#191919" font-size="18" text-anchor="start" font-weight="600">The whole market, for one request</text>
+<text x="20.0" y="54.0" fill="#666666" font-size="13" text-anchor="start" font-weight="400">Mixed orders, shorter is better. Grey is the market with the finished engine. Each column has its own scale.</text>
+<text x="20.0" y="119.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">Before</text>
+<text x="20.0" y="153.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">7. Traders in a list</text>
+<text x="20.0" y="187.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">8. Owners in a list</text>
+<text x="20.0" y="221.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">9. Orders by stock</text>
+<text x="20.0" y="255.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">10. Skip a check</text>
+<text x="180.0" y="86.0" fill="#666666" font-size="13" text-anchor="start" font-weight="600">Nanoseconds</text>
+<path stroke="#e3e3e3" d="M179.5 98V274"/>
+<path fill="#a8a8a8" d="M180.0 104h99.0q4 0 4 4v12q0 4 -4 4h-99.0z"/>
+<text x="290.0" y="119.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">244</text>
+<path fill="#257de0" d="M180.0 138h85.2q4 0 4 4v12q0 4 -4 4h-85.2z"/>
+<text x="276.2" y="153.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">211</text>
+<path fill="#257de0" d="M180.0 172h64.0q4 0 4 4v12q0 4 -4 4h-64.0z"/>
+<text x="255.0" y="187.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">161</text>
+<path fill="#257de0" d="M180.0 206h35.3q4 0 4 4v12q0 4 -4 4h-35.3z"/>
+<text x="226.3" y="221.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">93</text>
+<path fill="#257de0" d="M180.0 240h32.7q4 0 4 4v12q0 4 -4 4h-32.7z"/>
+<text x="223.7" y="255.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">87</text>
+<text x="357.0" y="86.0" fill="#666666" font-size="13" text-anchor="start" font-weight="600">Instructions</text>
+<path stroke="#e3e3e3" d="M356.5 98V274"/>
+<path fill="#a8a8a8" d="M357.0 104h99.0q4 0 4 4v12q0 4 -4 4h-99.0z"/>
+<text x="467.0" y="119.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">1407</text>
+<path fill="#257de0" d="M357.0 138h77.0q4 0 4 4v12q0 4 -4 4h-77.0z"/>
+<text x="445.0" y="153.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">1106</text>
+<path fill="#257de0" d="M357.0 172h54.4q4 0 4 4v12q0 4 -4 4h-54.4z"/>
+<text x="422.4" y="187.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">798</text>
+<path fill="#257de0" d="M357.0 206h29.7q4 0 4 4v12q0 4 -4 4h-29.7z"/>
+<text x="397.7" y="221.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">461</text>
+<path fill="#257de0" d="M357.0 240h30.1q4 0 4 4v12q0 4 -4 4h-30.1z"/>
+<text x="398.1" y="255.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">466</text>
+<text x="534.0" y="86.0" fill="#666666" font-size="13" text-anchor="start" font-weight="600">Cache misses</text>
+<path stroke="#e3e3e3" d="M533.5 98V274"/>
+<path fill="#a8a8a8" d="M534.0 104h99.0q4 0 4 4v12q0 4 -4 4h-99.0z"/>
+<text x="644.0" y="119.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">24.6</text>
+<path fill="#257de0" d="M534.0 138h92.7q4 0 4 4v12q0 4 -4 4h-92.7z"/>
+<text x="637.7" y="153.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">23.1</text>
+<path fill="#257de0" d="M534.0 172h85.6q4 0 4 4v12q0 4 -4 4h-85.6z"/>
+<text x="630.6" y="187.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">21.4</text>
+<path fill="#257de0" d="M534.0 206h16.1q4 0 4 4v12q0 4 -4 4h-16.1z"/>
+<text x="561.1" y="221.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">4.8</text>
+<path fill="#257de0" d="M534.0 240h14.8q4 0 4 4v12q0 4 -4 4h-14.8z"/>
+<text x="559.8" y="255.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">4.5</text>
+<text x="711.0" y="86.0" fill="#666666" font-size="13" text-anchor="start" font-weight="600">Wrong guesses</text>
+<path stroke="#e3e3e3" d="M710.5 98V274"/>
+<path fill="#a8a8a8" d="M711.0 104h99.0q4 0 4 4v12q0 4 -4 4h-99.0z"/>
+<text x="821.0" y="119.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">10.6</text>
+<path fill="#257de0" d="M711.0 138h98.0q4 0 4 4v12q0 4 -4 4h-98.0z"/>
+<text x="820.0" y="153.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">10.5</text>
+<path fill="#257de0" d="M711.0 172h94.1q4 0 4 4v12q0 4 -4 4h-94.1z"/>
+<text x="816.1" y="187.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">10.1</text>
+<path fill="#257de0" d="M711.0 206h50.4q4 0 4 4v12q0 4 -4 4h-50.4z"/>
+<text x="772.4" y="221.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">5.6</text>
+<path fill="#257de0" d="M711.0 240h45.6q4 0 4 4v12q0 4 -4 4h-45.6z"/>
+<text x="767.6" y="255.0" fill="#191919" font-size="14" text-anchor="start" font-weight="400">5.1</text>
+</svg>

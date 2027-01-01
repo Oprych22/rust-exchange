@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 356" role="img" aria-label="What the processor did for one command. Busy, deep book. Simulated counts, shorter is better. Each column has its own scale." font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="860" height="356" rx="6" fill="#191919"/>
+<text x="20.0" y="32.0" fill="#efefef" font-size="18" text-anchor="start" font-weight="600">What the processor did for one command</text>
+<text x="20.0" y="54.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="400">Busy, deep book. Simulated counts, shorter is better. Each column has its own scale.</text>
+<text x="20.0" y="119.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">First version</text>
+<text x="20.0" y="153.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">1. Quicker hash</text>
+<text x="20.0" y="187.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">2. Linked orders</text>
+<text x="20.0" y="221.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">3. Sorted prices</text>
+<text x="20.0" y="255.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">4. Skip a search</text>
+<text x="20.0" y="289.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">5. Better mixing</text>
+<text x="20.0" y="323.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">6. List for recent ids</text>
+<text x="220.0" y="86.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="600">Instructions</text>
+<path stroke="#383838" d="M219.5 98V342"/>
+<path fill="#707070" d="M220.0 104h144.7q4 0 4 4v12q0 4 -4 4h-144.7z"/>
+<text x="375.7" y="119.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">640</text>
+<path fill="#338ced" d="M220.0 138h93.8q4 0 4 4v12q0 4 -4 4h-93.8z"/>
+<text x="324.8" y="153.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">421</text>
+<path fill="#338ced" d="M220.0 172h70.6q4 0 4 4v12q0 4 -4 4h-70.6z"/>
+<text x="301.6" y="187.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">321</text>
+<path fill="#338ced" d="M220.0 206h55.9q4 0 4 4v12q0 4 -4 4h-55.9z"/>
+<text x="286.9" y="221.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">258</text>
+<path fill="#338ced" d="M220.0 240h48.0q4 0 4 4v12q0 4 -4 4h-48.0z"/>
+<text x="279.0" y="255.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">224</text>
+<path fill="#338ced" d="M220.0 274h47.8q4 0 4 4v12q0 4 -4 4h-47.8z"/>
+<text x="278.8" y="289.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">223</text>
+<path fill="#338ced" d="M220.0 308h38.7q4 0 4 4v12q0 4 -4 4h-38.7z"/>
+<text x="269.7" y="323.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">184</text>
+<text x="442.7" y="86.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="600">Cache misses</text>
+<path stroke="#383838" d="M442.2 98V342"/>
+<path fill="#707070" d="M442.7 104h144.7q4 0 4 4v12q0 4 -4 4h-144.7z"/>
+<text x="598.3" y="119.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">7.4</text>
+<path fill="#338ced" d="M442.7 138h144.7q4 0 4 4v12q0 4 -4 4h-144.7z"/>
+<text x="598.3" y="153.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">7.4</text>
+<path fill="#338ced" d="M442.7 172h74.4q4 0 4 4v12q0 4 -4 4h-74.4z"/>
+<text x="528.0" y="187.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">3.9</text>
+<path fill="#338ced" d="M442.7 206h68.3q4 0 4 4v12q0 4 -4 4h-68.3z"/>
+<text x="522.0" y="221.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">3.6</text>
+<path fill="#338ced" d="M442.7 240h68.3q4 0 4 4v12q0 4 -4 4h-68.3z"/>
+<text x="522.0" y="255.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">3.6</text>
+<path fill="#338ced" d="M442.7 274h68.3q4 0 4 4v12q0 4 -4 4h-68.3z"/>
+<text x="522.0" y="289.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">3.6</text>
+<path fill="#338ced" d="M442.7 308h44.2q4 0 4 4v12q0 4 -4 4h-44.2z"/>
+<text x="497.9" y="323.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">2.4</text>
+<text x="665.3" y="86.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="600">Wrong guesses</text>
+<path stroke="#383838" d="M664.8 98V342"/>
+<path fill="#707070" d="M665.3 104h144.7q4 0 4 4v12q0 4 -4 4h-144.7z"/>
+<text x="821.0" y="119.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">5.5</text>
+<path fill="#338ced" d="M665.3 138h139.3q4 0 4 4v12q0 4 -4 4h-139.3z"/>
+<text x="815.6" y="153.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">5.3</text>
+<path fill="#338ced" d="M665.3 172h101.4q4 0 4 4v12q0 4 -4 4h-101.4z"/>
+<text x="777.8" y="187.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">3.9</text>
+<path fill="#338ced" d="M665.3 206h23.0q4 0 4 4v12q0 4 -4 4h-23.0z"/>
+<text x="699.4" y="221.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">1.0</text>
+<path fill="#338ced" d="M665.3 240h17.6q4 0 4 4v12q0 4 -4 4h-17.6z"/>
+<text x="694.0" y="255.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">0.8</text>
+<path fill="#338ced" d="M665.3 274h17.6q4 0 4 4v12q0 4 -4 4h-17.6z"/>
+<text x="694.0" y="289.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">0.8</text>
+<path fill="#338ced" d="M665.3 308h14.9q4 0 4 4v12q0 4 -4 4h-14.9z"/>
+<text x="691.3" y="323.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">0.7</text>
+</svg>

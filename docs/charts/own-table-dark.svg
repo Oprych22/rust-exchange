@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 220" role="img" aria-label="The idea that failed. Mixed orders, per command. Fewer instructions, but more wrong guesses, so more time. Each column has its own scale." font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="860" height="220" rx="6" fill="#191919"/>
+<text x="20.0" y="32.0" fill="#efefef" font-size="18" text-anchor="start" font-weight="600">The idea that failed</text>
+<text x="20.0" y="54.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="400">Mixed orders, per command. Fewer instructions, but more wrong guesses, so more time. Each column has its own scale.</text>
+<text x="20.0" y="119.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">Rust's map</text>
+<text x="20.0" y="153.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">Our own table</text>
+<text x="20.0" y="187.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">A list instead</text>
+<text x="170.0" y="86.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="600">Instructions</text>
+<path stroke="#383838" d="M169.5 98V206"/>
+<path fill="#707070" d="M170.0 104h161.3q4 0 4 4v12q0 4 -4 4h-161.3z"/>
+<text x="342.3" y="119.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">220</text>
+<path fill="#338ced" d="M170.0 138h146.3q4 0 4 4v12q0 4 -4 4h-146.3z"/>
+<text x="327.3" y="153.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">200</text>
+<path fill="#338ced" d="M170.0 172h135.8q4 0 4 4v12q0 4 -4 4h-135.8z"/>
+<text x="316.8" y="187.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">186</text>
+<text x="409.3" y="86.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="600">Wrong guesses</text>
+<path stroke="#383838" d="M408.8 98V206"/>
+<path fill="#707070" d="M409.3 104h118.8q4 0 4 4v12q0 4 -4 4h-118.8z"/>
+<text x="539.2" y="119.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">2.6</text>
+<path fill="#338ced" d="M409.3 138h161.3q4 0 4 4v12q0 4 -4 4h-161.3z"/>
+<text x="581.7" y="153.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">3.5</text>
+<path fill="#338ced" d="M409.3 172h118.8q4 0 4 4v12q0 4 -4 4h-118.8z"/>
+<text x="539.2" y="187.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">2.6</text>
+<text x="648.7" y="86.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="600">Nanoseconds</text>
+<path stroke="#383838" d="M648.2 98V206"/>
+<path fill="#707070" d="M648.7 104h130.4q4 0 4 4v12q0 4 -4 4h-130.4z"/>
+<text x="790.1" y="119.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">38</text>
+<path fill="#338ced" d="M648.7 138h161.3q4 0 4 4v12q0 4 -4 4h-161.3z"/>
+<text x="821.0" y="153.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">47</text>
+<path fill="#338ced" d="M648.7 172h112.5q4 0 4 4v12q0 4 -4 4h-112.5z"/>
+<text x="772.2" y="187.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">33</text>
+</svg>

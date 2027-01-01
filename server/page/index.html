@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Rust Exchange</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="/mukta-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <a class="home" href="#">Rust Exchange</a>
+  <dl id="me" hidden>
+    <div><dt id="my-name"></dt><dd id="my-worth"></dd></div>
+    <div><dt>Free cash</dt><dd id="my-cash"></dd></div>
+  </dl>
+  <button id="join-open" type="button" hidden>Join the market</button>
+</header>
+<p id="notice" role="status"></p>
+
+<main id="market">
+  <h1 class="quiet">All stocks</h1>
+  <section class="panel" id="grid-panel">
+    <table id="grid">
+      <thead><tr></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+  <section class="panel" id="stress-panel" aria-labelledby="stress-title">
+    <div class="stress-top">
+      <h2 id="stress-title" role="status">Stress test is off</h2>
+      <p id="stress-left"></p>
+    </div>
+    <div role="group" aria-label="Traders in the stress test" id="stress-sizes">
+      <span aria-hidden="true">Traders</span>
+      <button type="button" data-traders="100" disabled>100</button>
+      <button type="button" data-traders="1000" disabled>1,000</button>
+      <button type="button" data-traders="10000" disabled>10,000</button>
+      <button type="button" data-traders="0" id="stress-stop" hidden>Stop</button>
+    </div>
+    <div id="stress-result" hidden>
+      <dl>
+        <div><dt>Requests a second</dt><dd id="stress-requests"></dd></div>
+        <div><dt>Trades a second</dt><dd id="stress-trades"></dd></div>
+        <div><dt>Typical wait</dt><dd id="stress-typical"></dd></div>
+        <div><dt>Slowest 1%</dt><dd id="stress-slow"></dd></div>
+      </dl>
+      <div id="stress-line"></div>
+      <p id="stress-note"></p>
+    </div>
+  </section>
+  <section class="panel" id="bots-panel">
+    <div class="bots-top">
+      <h2 id="bots-title" role="status">Bots are off</h2>
+      <button id="bots-switch" type="button" disabled>Turn on</button>
+    </div>
+    <div class="scroll" id="bots"></div>
+  </section>
+  <section class="panel" id="orders-panel">
+    <h2>Your orders</h2>
+    <div class="scroll" id="all-orders"></div>
+  </section>
+  <section class="panel" id="trades-panel">
+    <h2>Recent trades <span id="trades-count"></span></h2>
+    <div class="scroll" id="all-trades"></div>
+  </section>
+</main>
+
+<main id="stock" hidden>
+  <div id="stock-head">
+    <a class="back" href="#">All stocks</a>
+    <h1><span id="stock-name"></span> <span id="stock-code"></span></h1>
+    <p><span id="stock-last"></span> <span id="stock-change"></span></p>
+  </div>
+  <section class="panel" id="chart-panel">
+    <div class="chart-top">
+      <h2>Price</h2>
+      <div role="group" aria-label="Time shown" id="ranges">
+        <button type="button" data-minutes="5">5 min</button>
+        <button type="button" data-minutes="60">1 hour</button>
+        <button type="button" data-minutes="">All</button>
+      </div>
+    </div>
+    <div id="chart"></div>
+  </section>
+  <section class="panel" id="ticket-panel"></section>
+  <section class="panel" id="facts-panel">
+    <h2>Since the market opened</h2>
+    <dl id="facts"></dl>
+  </section>
+  <section class="panel" id="book-panel">
+    <h2>Order book</h2>
+    <table id="book">
+      <thead><tr><th scope="col">Qty</th><th scope="col">Bid</th><th scope="col">Offer</th><th scope="col">Qty</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+  <section class="panel" id="stock-orders-panel">
+    <h2>Your orders</h2>
+    <div class="scroll" id="stock-orders"></div>
+  </section>
+  <section class="panel" id="stock-trades-panel">
+    <h2>Trades</h2>
+    <div class="scroll" id="stock-trades"></div>
+  </section>
+  <div id="phone-bar">
+    <button type="button" class="sell" data-side="sell">Sell</button>
+    <button type="button" class="buy" data-side="buy">Buy</button>
+  </div>
+</main>
+
+<dialog id="ticket-dialog" aria-labelledby="ticket-title">
+  <form method="dialog"><button class="close">Close</button></form>
+</dialog>
+
+<!-- One order form. It moves between the stock page and the dialog. -->
+<form id="ticket" novalidate>
+  <h2 id="ticket-title"></h2>
+  <fieldset class="sides">
+    <legend class="quiet">Buy or sell</legend>
+    <label class="buy"><input type="radio" name="side" value="buy" checked><span>Buy</span></label>
+    <label class="sell"><input type="radio" name="side" value="sell"><span>Sell</span></label>
+  </fieldset>
+  <label for="price">Price in pounds</label>
+  <input id="price" inputmode="decimal" autocomplete="off" aria-describedby="price-problem">
+  <p class="problem" id="price-problem"></p>
+  <label for="quantity">Quantity</label>
+  <input id="quantity" inputmode="numeric" autocomplete="off" aria-describedby="quantity-problem">
+  <p class="problem" id="quantity-problem"></p>
+  <dl>
+    <div><dt id="total-label"></dt><dd id="total"></dd></div>
+    <div><dt id="have-label"></dt><dd id="have"></dd></div>
+  </dl>
+  <button id="send" type="submit"></button>
+  <p id="result" role="status"></p>
+</form>
+
+<dialog id="join-dialog" aria-labelledby="join-title">
+  <form method="dialog"><button class="close">Close</button></form>
+  <form id="join" novalidate>
+    <h2 id="join-title">Join the market</h2>
+    <p>You start with £10,000 and 20 shares of every stock. None of it is real.</p>
+    <label for="name">Your name</label>
+    <input id="name" maxlength="40" autocomplete="nickname" aria-describedby="name-problem">
+    <p class="problem" id="name-problem" role="status"></p>
+    <button type="submit">Join</button>
+  </form>
+</dialog>
+<noscript><p>This page needs JavaScript to show live prices.</p></noscript>
+</body>
+</html>

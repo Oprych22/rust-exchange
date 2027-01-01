@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 356" role="img" aria-label="Time for one command. Nanoseconds, shorter is better. Grey is the first version." font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="860" height="356" rx="6" fill="#191919"/>
+<text x="20.0" y="32.0" fill="#efefef" font-size="18" text-anchor="start" font-weight="600">Time for one command</text>
+<text x="20.0" y="54.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="400">Nanoseconds, shorter is better. Grey is the first version.</text>
+<text x="20.0" y="119.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">First version</text>
+<text x="20.0" y="153.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">1. Quicker hash</text>
+<text x="20.0" y="187.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">2. Linked orders</text>
+<text x="20.0" y="221.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">3. Sorted prices</text>
+<text x="20.0" y="255.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">4. Skip a search</text>
+<text x="20.0" y="289.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">5. Better mixing</text>
+<text x="20.0" y="323.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">6. List for recent ids</text>
+<text x="250.0" y="86.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="600">Mixed orders</text>
+<path stroke="#383838" d="M249.5 98V342"/>
+<path fill="#707070" d="M250.0 104h241.0q4 0 4 4v12q0 4 -4 4h-241.0z"/>
+<text x="502.0" y="119.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">100</text>
+<path fill="#338ced" d="M250.0 138h192.6q4 0 4 4v12q0 4 -4 4h-192.6z"/>
+<text x="453.6" y="153.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">80</text>
+<path fill="#338ced" d="M250.0 172h141.8q4 0 4 4v12q0 4 -4 4h-141.8z"/>
+<text x="402.8" y="187.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">59</text>
+<path fill="#338ced" d="M250.0 206h87.8q4 0 4 4v12q0 4 -4 4h-87.8z"/>
+<text x="348.8" y="221.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">37</text>
+<path fill="#338ced" d="M250.0 240h94.0q4 0 4 4v12q0 4 -4 4h-94.0z"/>
+<text x="355.0" y="255.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">40</text>
+<path fill="#338ced" d="M250.0 274h90.0q4 0 4 4v12q0 4 -4 4h-90.0z"/>
+<text x="351.0" y="289.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">38</text>
+<path fill="#338ced" d="M250.0 308h77.5q4 0 4 4v12q0 4 -4 4h-77.5z"/>
+<text x="338.5" y="323.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">33</text>
+<text x="569.0" y="86.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="600">Busy, deep book</text>
+<path stroke="#383838" d="M568.5 98V342"/>
+<path fill="#707070" d="M569.0 104h241.0q4 0 4 4v12q0 4 -4 4h-241.0z"/>
+<text x="821.0" y="119.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">94</text>
+<path fill="#338ced" d="M569.0 138h193.0q4 0 4 4v12q0 4 -4 4h-193.0z"/>
+<text x="773.0" y="153.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">75</text>
+<path fill="#338ced" d="M569.0 172h154.3q4 0 4 4v12q0 4 -4 4h-154.3z"/>
+<text x="734.3" y="187.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">60</text>
+<path fill="#338ced" d="M569.0 206h98.2q4 0 4 4v12q0 4 -4 4h-98.2z"/>
+<text x="678.2" y="221.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">39</text>
+<path fill="#338ced" d="M569.0 240h73.8q4 0 4 4v12q0 4 -4 4h-73.8z"/>
+<text x="653.8" y="255.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">30</text>
+<path fill="#338ced" d="M569.0 274h73.0q4 0 4 4v12q0 4 -4 4h-73.0z"/>
+<text x="653.0" y="289.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">29</text>
+<path fill="#338ced" d="M569.0 308h57.6q4 0 4 4v12q0 4 -4 4h-57.6z"/>
+<text x="637.6" y="323.0" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">24</text>
+</svg>
