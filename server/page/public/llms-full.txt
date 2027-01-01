@@ -1,0 +1,20 @@
+# Rust Exchange
+
+> A stock exchange written from scratch in Rust. Trade eight made-up stocks against 18 bots with made-up money, in one click and with no sign-up.
+
+## Is the money real?
+
+No. The money, the shares and the eight companies are all made up. You start with £10,000 and 20 shares of every stock, and your browser remembers your account. Every day at 04:00 UK time a new market opens and everyone starts again.
+
+## Who am I trading against?
+
+Any other visitors, 18 bots and a market maker. Six bots buy and sell at random, six follow the trend, and six expect a price to return to its recent average. They start with the same money as you and follow the same rules. The market maker always offers to buy and to sell, so that there is someone to trade with.
+
+## How is it built?
+
+It is one Rust program with its own matching engine: the best price trades first, and at the same price the order that came first. The page is plain JavaScript and hears of new prices over a WebSocket. The code and its tests are on GitHub, with the story of how each change made it faster.
+
+## Links
+
+- [The market](https://exchange.bromputers.co.uk/): live prices, and trading in one click
+- [Code on GitHub](https://github.com/Oprych22/rust-exchange): the Rust source, tests and speed record

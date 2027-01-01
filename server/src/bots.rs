@@ -18,10 +18,10 @@ use crate::habits::{CoinToss, Dips, Habit, Seen, Trend};
 use crate::stocks::STOCKS;
 
 /// Milliseconds between one bot's turns.
-pub const PACE: RangeInclusive<u64> = 1_000..=3_000;
+pub const PACE: RangeInclusive<u64> = 800..=2_400;
 
-/// How often the scores are worked out.
-const SCORE_INTERVAL: Duration = Duration::from_secs(1);
+/// How often the scores are worked out. Every page is sent the whole table, and scores change slowly.
+const SCORE_INTERVAL: Duration = Duration::from_secs(5);
 
 pub struct Bot {
     pub name: &'static str,
@@ -35,15 +35,27 @@ pub struct Player {
     pub bot: Bot,
 }
 
-/// The two bots with the same habit differ in how big a move they wait for. Check any change with `bot_trial`.
+/// The bots that follow prices differ in how big a move they wait for. Check any change with `bot_trial`.
 pub fn all() -> Vec<Bot> {
     vec![
         bot("Sparrow", CoinToss),
         bot("Starling", CoinToss),
-        bot("Magpie", Trend { smallest_move: 10 }),
-        bot("Jackdaw", Trend { smallest_move: 20 }),
-        bot("Heron", Dips { smallest_move: 5 }),
-        bot("Bittern", Dips { smallest_move: 10 }),
+        bot("Wren", CoinToss),
+        bot("Robin", CoinToss),
+        bot("Finch", CoinToss),
+        bot("Dunnock", CoinToss),
+        bot("Magpie", Trend { smallest_move: 5 }),
+        bot("Jackdaw", Trend { smallest_move: 10 }),
+        bot("Rook", Trend { smallest_move: 3 }),
+        bot("Raven", Trend { smallest_move: 4 }),
+        bot("Jay", Trend { smallest_move: 6 }),
+        bot("Crow", Trend { smallest_move: 8 }),
+        bot("Heron", Dips { smallest_move: 7 }),
+        bot("Bittern", Dips { smallest_move: 11 }),
+        bot("Curlew", Dips { smallest_move: 6 }),
+        bot("Egret", Dips { smallest_move: 8 }),
+        bot("Avocet", Dips { smallest_move: 9 }),
+        bot("Snipe", Dips { smallest_move: 10 }),
     ]
 }
 
@@ -218,7 +230,7 @@ pub fn score(player: &Player, account: &Account, prices: &[Price]) -> Score {
     }
 }
 
-/// Works out the scores once a second, on or off, because people move the prices too. The best comes first. Runs until
+/// Works out the scores every few seconds, on or off, because people move the prices too. The best comes first. Runs until
 /// the engine stops.
 pub async fn keep_score(engine: Engine, players: &[Player], scores: watch::Sender<Vec<Score>>) {
     let mut ticks = tokio::time::interval(SCORE_INTERVAL);

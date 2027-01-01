@@ -11,16 +11,20 @@ use market_server::bots::{self, Score};
 use market_server::crowd::{self, Report};
 use market_server::engine::{Engine, History, Request, start};
 use market_server::stocks::STOCKS;
-use market_server::web;
+use market_server::web::{self, Mode, account_rest};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::handshake::client::generate_key;
 use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async_with_config};
 
 const PATIENCE: Duration = Duration::from_secs(5);
+/// Two visitors.
+const ANN: &str = "192.0.2.1";
+const BOB: &str = "192.0.2.2";
 
 /// Starts a server on a free port.
 async fn serve(engine: Engine) -> SocketAddr {
@@ -29,6 +33,10 @@ async fn serve(engine: Engine) -> SocketAddr {
 
 /// Also returns the way to send scores, as the bots would. Dropping it is fine: there are just no more scores.
 async fn serve_with_bots(engine: Engine) -> (SocketAddr, watch::Sender<Vec<Score>>) {
+    serve_as(engine, Mode::Home).await
+}
+
+async fn serve_as(engine: Engine, mode: Mode) -> (SocketAddr, watch::Sender<Vec<Score>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let (send_scores, scores) = watch::channel(Vec::new());
@@ -46,6 +54,7 @@ async fn serve_with_bots(engine: Engine) -> (SocketAddr, watch::Sender<Vec<Score
         engine,
         bots::Controls { on, scores },
         crowd::Controls { size, report },
+        mode,
     ));
     (address, send_scores)
 }
@@ -62,7 +71,21 @@ struct Browser {
 }
 
 async fn connect_from(address: SocketAddr, origin: Option<&str>) -> Result<Browser, Error> {
+    connect_as(address, origin, None).await
+}
+
+/// `visitor` is the address that Cloudflare would say they come from.
+async fn connect_as(
+    address: SocketAddr,
+    origin: Option<&str>,
+    visitor: Option<&str>,
+) -> Result<Browser, Error> {
     let mut request = format!("ws://{address}/ws").into_client_request().unwrap();
+    if let Some(visitor) = visitor {
+        request
+            .headers_mut()
+            .insert("CF-Connecting-IP", visitor.parse().unwrap());
+    }
     if let Some(origin) = origin {
         request
             .headers_mut()
@@ -80,6 +103,13 @@ impl Browser {
         connect_from(address, Some(&format!("http://{address}")))
             .await
             .expect("the server accepts its own page")
+    }
+
+    /// On the public copy.
+    async fn visit(address: SocketAddr, visitor: &str) -> Self {
+        connect_as(address, Some(&format!("http://{address}")), Some(visitor))
+            .await
+            .expect("the server accepts a visitor")
     }
 
     async fn joined(address: SocketAddr, name: &str) -> Self {
@@ -158,6 +188,11 @@ impl Browser {
     fn count(&self, kind: &str) -> usize {
         self.seen.iter().filter(|seen| seen["type"] == kind).count()
     }
+}
+
+async fn public_market() -> SocketAddr {
+    let engine = start(Market::new(STOCKS.len()));
+    serve_as(engine, Mode::Public).await.0
 }
 
 /// The status line and body of a plain GET.
@@ -650,4 +685,345 @@ async fn scores_reach_the_page() {
             {"name": "Heron", "habit": "Dips", "worth": 2_399_540, "ahead": 1_420}
         ]})
     );
+}
+
+#[tokio::test]
+async fn a_visitor_starts_with_a_given_name() {
+    let mut visitor = Browser::visit(public_market().await, ANN).await;
+    visitor.send(json!({"type": "start"})).await;
+    let joined = visitor.next("joined").await;
+    let name = joined["name"].as_str().unwrap();
+    assert_eq!(name.split(' ').count(), 3, "{name}");
+    assert_eq!(joined["secret"].as_str().unwrap().len(), 32);
+    assert_eq!(visitor.next("account").await, account(1_000_000, 20));
+
+    visitor.send(json!({"type": "start"})).await;
+    assert_eq!(
+        visitor.next("refused").await["message"],
+        "You have already joined."
+    );
+}
+
+#[tokio::test]
+async fn a_visitor_cannot_use_the_controls() {
+    let address = public_market().await;
+    let mut visitor = Browser::visit(address, ANN).await;
+    for message in [
+        json!({"type": "join", "name": "Ann"}),
+        json!({"type": "bots", "on": true}),
+        json!({"type": "stress", "traders": 100}),
+        json!({"type": "stress", "traders": 0}),
+    ] {
+        visitor.send(message).await;
+        visitor.next("refused").await;
+    }
+    let mut later = Browser::visit(address, ANN).await;
+    assert_eq!(later.next("bots").await["on"], false);
+    let stress = later.sees(|message| message["type"] == "stress").await;
+    assert_eq!(stress["traders"], 0);
+}
+
+#[tokio::test]
+async fn at_home_people_choose_their_name() {
+    let mut ann = Browser::open(new_market().await).await;
+    ann.send(json!({"type": "start"})).await;
+    assert_eq!(ann.next("refused").await["message"], "Type a name to join.");
+}
+
+#[tokio::test]
+async fn the_page_knows_its_mode() {
+    let home = get(new_market().await, "/").await;
+    assert!(home.contains("<html lang=\"en\">"));
+    let public = get(public_market().await, "/").await;
+    assert!(public.contains("<html lang=\"en\" data-public>"));
+}
+
+#[tokio::test]
+async fn the_public_copy_has_what_sites_need() {
+    let public = public_market().await;
+    let home = new_market().await;
+    for (path, kind, text) in [
+        ("/robots.txt", "text/plain", "Sitemap:"),
+        ("/sitemap.xml", "application/xml", "<lastmod>"),
+        ("/llms.txt", "text/plain", "# Rust Exchange"),
+        ("/llms-full.txt", "text/plain", "Is the money real?"),
+        ("/facts.jsonld", "application/ld+json", "FAQPage"),
+        ("/preview.png", "image/png", "PNG"),
+        ("/icon.svg", "image/svg+xml", "<svg"),
+    ] {
+        let answer = get(public, path).await;
+        assert!(answer.starts_with("HTTP/1.1 200"), "{path}: {answer}");
+        assert!(answer.contains(&format!("content-type: {kind}")), "{path}");
+        assert!(answer.contains(text), "{path}");
+    }
+    assert!(get(home, "/robots.txt").await.starts_with("HTTP/1.1 404"));
+    assert!(get(public, "/health").await.starts_with("HTTP/1.1 200"));
+
+    let missing = get(public, "/nothing").await;
+    assert!(missing.starts_with("HTTP/1.1 404"));
+    assert!(missing.contains("There is no such page"));
+}
+
+#[tokio::test]
+async fn public_answers_carry_safety_headers() {
+    let public = public_market().await;
+    for path in ["/", "/app.js", "/nothing"] {
+        let answer = get(public, path).await;
+        for header in [
+            "strict-transport-security: max-age=31536000",
+            "content-security-policy: default-src 'none';",
+            "x-content-type-options: nosniff",
+            "referrer-policy: strict-origin-when-cross-origin",
+            "x-frame-options: DENY",
+        ] {
+            assert!(answer.contains(header), "{path} has no {header}");
+        }
+    }
+    // Cloudflare would otherwise keep an old script beside a new page.
+    assert!(
+        get(public, "/app.js")
+            .await
+            .contains("cache-control: no-cache")
+    );
+    let home = get(new_market().await, "/").await;
+    assert!(!home.contains("strict-transport-security"));
+}
+
+#[tokio::test]
+async fn a_visitor_must_come_through_the_tunnel() {
+    let address = public_market().await;
+    let origin = format!("http://{address}");
+    for visitor in [None, Some("somewhere"), Some("")] {
+        match connect_as(address, Some(&origin), visitor).await {
+            Err(Error::Http(answer)) => assert_eq!(answer.status(), 403, "{visitor:?}"),
+            other => panic!("{visitor:?}: {:?}", other.map(|_| "connected")),
+        }
+    }
+    assert!(get(address, "/health").await.starts_with("HTTP/1.1 200"));
+}
+
+/// The page matches answers to requests by their order, so a refusal counts as an answer too.
+#[tokio::test]
+async fn too_many_messages_are_refused_one_by_one() {
+    let address = public_market().await;
+    let mut ann = Browser::visit(address, ANN).await;
+    for _ in 0..31 {
+        ann.send(json!({"type": "resume", "secret": "unknown"}))
+            .await;
+    }
+    for _ in 0..30 {
+        ann.next("join_again").await;
+    }
+    assert_eq!(
+        ann.next("refused").await["message"],
+        "Too fast. Wait a moment and try again."
+    );
+    // Still connected, and it gets better.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    ann.send(json!({"type": "resume", "secret": "unknown"}))
+        .await;
+    ann.next("join_again").await;
+    assert_eq!((ann.count("join_again"), ann.count("refused")), (31, 1));
+}
+
+#[tokio::test]
+async fn at_home_there_are_no_limits() {
+    let mut ann = Browser::open(new_market().await).await;
+    for _ in 0..200 {
+        ann.send(json!({"type": "chart", "stock": 0})).await;
+    }
+    for _ in 0..200 {
+        ann.next("chart").await;
+    }
+    assert_eq!(ann.count("refused"), 0);
+}
+
+#[tokio::test]
+async fn a_visitor_gets_five_accounts() {
+    let address = public_market().await;
+    let mut secret = Value::Null;
+    for _ in 0..5 {
+        let mut ann = Browser::visit(address, ANN).await;
+        ann.send(json!({"type": "start"})).await;
+        secret = ann.next("joined").await["secret"].clone();
+    }
+    // The server may take a moment to hear that the last page has closed.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut ann = Browser::visit(address, ANN).await;
+    ann.send(json!({"type": "start"})).await;
+    assert_eq!(
+        ann.next("refused").await["message"],
+        "Too many new accounts from your connection. Try again later."
+    );
+    // Going back to an account is not a new one.
+    ann.send(json!({"type": "resume", "secret": secret})).await;
+    ann.next("joined").await;
+
+    let mut bob = Browser::visit(address, BOB).await;
+    bob.send(json!({"type": "start"})).await;
+    bob.next("joined").await;
+}
+
+#[tokio::test]
+async fn a_page_too_many_is_told_so() {
+    let address = public_market().await;
+    let mut pages = Vec::new();
+    for _ in 0..5 {
+        let mut page = Browser::visit(address, ANN).await;
+        page.next("stocks").await;
+        pages.push(page);
+    }
+    let mut sixth = Browser::visit(address, ANN).await;
+    assert_eq!(
+        sixth.next("full").await["message"],
+        "The market is full. This page tries again every 30 seconds."
+    );
+    sixth.closed().await;
+    assert_eq!(sixth.count("stocks"), 0);
+    Browser::visit(address, BOB).await.next("stocks").await;
+
+    pages.pop();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    Browser::visit(address, ANN).await.next("stocks").await;
+}
+
+#[tokio::test]
+async fn a_market_with_a_thousand_people_says_when_to_come_back() {
+    let mut market = Market::new(STOCKS.len());
+    for number in 0..1_000 {
+        market.join(&format!("Person {number}")).unwrap();
+    }
+    let (address, _scores) = serve_as(start(market), Mode::Public).await;
+    let mut ann = Browser::visit(address, ANN).await;
+    ann.send(json!({"type": "start"})).await;
+    assert_eq!(
+        ann.next("refused").await["message"],
+        "The market is full for today. You can still watch. A new one opens at 04:00 UK time."
+    );
+    ann.send(json!({"type": "chart", "stock": 0})).await;
+    ann.next("chart").await;
+}
+
+/// Each answer to one costs the home's upload, and none of them is a message that the page sends.
+#[tokio::test]
+async fn a_flood_of_pings_ends_the_connection() {
+    let address = public_market().await;
+    for frame in [Message::Ping("x".into()), Message::Pong("x".into())] {
+        let mut ann = Browser::visit(address, ANN).await;
+        ann.next("history").await;
+        for _ in 0..1_000 {
+            if ann.socket.send(frame.clone()).await.is_err() {
+                break;
+            }
+        }
+        ann.closed().await;
+    }
+    let mut ann = Browser::visit(address, ANN).await;
+    ann.socket.send(Message::Binary("x".into())).await.unwrap();
+    ann.closed().await;
+}
+
+/// Reads whatever comes and never says a word, as the tunnel does for a phone that has gone.
+#[tokio::test]
+async fn a_page_that_has_gone_is_noticed() {
+    let address = public_market().await;
+    let mut stream = TcpStream::connect(address).await.unwrap();
+    let request = format!(
+        "GET /ws HTTP/1.1\r\nHost: {address}\r\nOrigin: http://{address}\r\nCF-Connecting-IP: {ANN}\r\n\
+         Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+         Sec-WebSocket-Key: {}\r\n\r\n",
+        generate_key()
+    );
+    stream.write_all(request.as_bytes()).await.unwrap();
+    // Meanwhile one that answers stays.
+    let mut bob = Browser::visit(address, BOB).await;
+    let started = Instant::now();
+    let mut everything = Vec::new();
+    let gone = stream.read_to_end(&mut everything);
+    let stays = async {
+        loop {
+            bob.next("still_here").await;
+        }
+    };
+    tokio::select! {
+        ended = tokio::time::timeout(Duration::from_secs(16), gone) => {
+            ended.expect("the server gives up on it").unwrap();
+        }
+        () = stays => {}
+    }
+    assert!(started.elapsed() > Duration::from_secs(9), "not too soon");
+    assert!(everything.starts_with(b"HTTP/1.1 101"));
+    bob.next("still_here").await;
+}
+
+#[tokio::test]
+async fn a_flood_of_charts_is_refused() {
+    let mut ann = Browser::visit(public_market().await, ANN).await;
+    for _ in 0..15 {
+        ann.send(json!({"type": "chart", "stock": 0})).await;
+    }
+    for _ in 0..5 {
+        ann.next("refused").await;
+    }
+    assert_eq!(ann.count("chart"), 10);
+}
+
+#[tokio::test]
+async fn a_flood_of_files_is_refused() {
+    let address = public_market().await;
+    let mut codes = Vec::new();
+    for _ in 0..70 {
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        let request = format!(
+            "GET /icon.svg HTTP/1.1\r\nHost: {address}\r\nCF-Connecting-IP: {ANN}\r\nConnection: close\r\n\r\n"
+        );
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await.unwrap();
+        codes.push(answer[9..12].to_string());
+    }
+    assert!(codes[..60].iter().all(|code| code == "200"));
+    assert!(codes[60..].iter().any(|code| code == "429"));
+    assert!(get(address, "/health").await.starts_with("HTTP/1.1 200"));
+}
+
+/// Cloudflare can keep what never changes, so that it does not come from home each time.
+#[tokio::test]
+async fn large_files_can_be_kept() {
+    let public = public_market().await;
+    for path in [
+        "/mukta-400.woff2",
+        "/mukta-600.woff2",
+        "/preview.png",
+        "/icon.svg",
+    ] {
+        let answer = get(public, path).await;
+        assert!(
+            answer.contains("cache-control: public, max-age=86400"),
+            "{path}"
+        );
+    }
+}
+
+/// Someone with hundreds of waiting orders has a large account, and it is sent with each change.
+#[test]
+fn a_large_account_is_sent_less_often() {
+    let ms = Duration::from_millis;
+    assert_eq!(account_rest(Mode::Home, 1_000), ms(100));
+    assert_eq!(account_rest(Mode::Public, 1_000), ms(250));
+    assert_eq!(account_rest(Mode::Public, 20_000), ms(1_000));
+}
+
+/// Cloudflare and browsers may keep these for hours, so a changed file needs a new address.
+#[tokio::test]
+async fn the_script_and_style_have_their_version_in_the_address() {
+    for address in [new_market().await, public_market().await] {
+        let page = get(address, "/").await;
+        for name in ["/app.js?v=", "/style.css?v="] {
+            let start = page.find(name).unwrap_or_else(|| panic!("no {name}"));
+            let path = page[start..].split('"').next().unwrap();
+            assert_eq!(path.len(), name.len() + 16, "{path}");
+            assert!(get(address, path).await.starts_with("HTTP/1.1 200"));
+        }
+    }
 }

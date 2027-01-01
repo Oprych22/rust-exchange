@@ -80,17 +80,22 @@ pub async fn run(engine: Engine, trader: TraderId, mut drift: watch::Receiver<Ve
     }
 }
 
-/// `None` if the engine has stopped.
+/// Puts out the new offers before taking back the old ones, so that there is always a price. `None` if the engine has
+/// stopped.
 async fn replace_offers(
     engine: &Engine,
     trader: TraderId,
     stock: StockId,
     start: Price,
 ) -> Option<()> {
-    let view = async || engine.ask(|reply| Request::View { trader, reply }).await?;
+    let view = engine
+        .ask(|reply| Request::View { trader, reply })
+        .await??;
+    let own = view.account.shares[stock.0];
+    let wanted = offers(start, own.free + own.held);
+    let refused = place(engine, trader, stock, wanted).await?;
 
-    let orders = view().await?.orders;
-    for order in orders.iter().filter(|order| order.stock == stock) {
+    for order in view.orders.iter().filter(|order| order.stock == stock) {
         // A refusal means that it traded in the meantime. The next view shows that.
         let _ = engine
             .ask(|reply| Request::Cancel {
@@ -101,10 +106,22 @@ async fn replace_offers(
             .await?;
     }
 
-    let own = view().await?.account.shares[stock.0];
-    for (side, price, quantity) in offers(start, own.free + own.held) {
-        // A refusal means that it cannot afford this one. It may still afford the next.
-        let _ = engine
+    // After a big move the new offers would have traded with the old ones, and when it is short of cash or shares the old
+    // ones had them. Neither is in the way now. One refused again is one it cannot afford.
+    place(engine, trader, stock, refused).await?;
+    Some(())
+}
+
+/// Returns the offers that were refused. `None` if the engine has stopped.
+async fn place(
+    engine: &Engine,
+    trader: TraderId,
+    stock: StockId,
+    offers: Vec<(Side, Price, Quantity)>,
+) -> Option<Vec<(Side, Price, Quantity)>> {
+    let mut refused = Vec::new();
+    for (side, price, quantity) in offers {
+        let placed = engine
             .ask(|reply| Request::Place {
                 trader,
                 stock,
@@ -114,8 +131,11 @@ async fn replace_offers(
                 reply,
             })
             .await?;
+        if placed.is_err() {
+            refused.push((side, price, quantity));
+        }
     }
-    Some(())
+    Some(refused)
 }
 
 /// Waits until it has traded, then adds whatever else has already been heard: one new set of offers in each stock covers

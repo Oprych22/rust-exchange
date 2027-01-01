@@ -1,0 +1,6 @@
+# Rust Exchange
+
+> A stock exchange written from scratch in Rust. Trade eight made-up stocks against 18 bots with made-up money, in one click and with no sign-up.
+
+- [The market](https://exchange.bromputers.co.uk/): live prices, and trading in one click
+- [Code on GitHub](https://github.com/Oprych22/rust-exchange): the Rust source, tests and speed record

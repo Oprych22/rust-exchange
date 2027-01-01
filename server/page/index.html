@@ -17,19 +17,38 @@
     <div><dt id="my-name"></dt><dd id="my-worth"></dd></div>
     <div><dt>Free cash</dt><dd id="my-cash"></dd></div>
   </dl>
-  <button id="join-open" type="button" hidden>Join the market</button>
+  <button id="join-open" type="button" hidden><span class="home-only">Join the market</span><span class="public-only">Start trading</span></button>
 </header>
 <p id="notice" role="status"></p>
 
 <main id="market">
   <h1 class="quiet">All stocks</h1>
+  <p class="public-only" id="intro">A stock exchange written from scratch in Rust. Trade against bots with made-up money. New market every day at 04:00 UK time. <a href="https://github.com/Oprych22/rust-exchange">Code on GitHub</a></p>
   <section class="panel" id="grid-panel">
     <table id="grid">
       <thead><tr></tr></thead>
       <tbody></tbody>
     </table>
   </section>
-  <section class="panel" id="stress-panel" aria-labelledby="stress-title">
+  <section class="panel" id="bots-panel">
+    <div class="bots-top">
+      <h2 id="bots-title" role="status">Bots are off</h2>
+      <div>
+        <button id="bots-all" type="button" aria-expanded="false" hidden></button>
+        <button class="home-only" id="bots-switch" type="button" disabled>Turn on</button>
+      </div>
+    </div>
+    <div class="scroll" id="bots"></div>
+  </section>
+  <section class="panel" id="orders-panel">
+    <h2>Your orders</h2>
+    <div class="scroll" id="all-orders"></div>
+  </section>
+  <section class="panel" id="trades-panel">
+    <h2>Recent trades <span id="trades-count"></span></h2>
+    <div class="scroll" id="all-trades"></div>
+  </section>
+  <section class="panel home-only" id="stress-panel" aria-labelledby="stress-title">
     <div class="stress-top">
       <h2 id="stress-title" role="status">Stress test is off</h2>
       <p id="stress-left"></p>
@@ -52,27 +71,28 @@
       <p id="stress-note"></p>
     </div>
   </section>
-  <section class="panel" id="bots-panel">
-    <div class="bots-top">
-      <h2 id="bots-title" role="status">Bots are off</h2>
-      <button id="bots-switch" type="button" disabled>Turn on</button>
+  <section class="public-only" id="about" aria-labelledby="about-title">
+    <h2 id="about-title">About this market</h2>
+    <div>
+      <h3>Is the money real?</h3>
+      <p>No. The money, the shares and the eight companies are all made up. You start with £10,000 and 20 shares of every stock, and your browser remembers your account. Every day at 04:00 UK time a new market opens and everyone starts again.</p>
     </div>
-    <div class="scroll" id="bots"></div>
-  </section>
-  <section class="panel" id="orders-panel">
-    <h2>Your orders</h2>
-    <div class="scroll" id="all-orders"></div>
-  </section>
-  <section class="panel" id="trades-panel">
-    <h2>Recent trades <span id="trades-count"></span></h2>
-    <div class="scroll" id="all-trades"></div>
+    <div>
+      <h3>Who am I trading against?</h3>
+      <p>Any other visitors, 18 bots and a market maker. Six bots buy and sell at random, six follow the trend, and six expect a price to return to its recent average. They start with the same money as you and follow the same rules. The market maker always offers to buy and to sell, so that there is someone to trade with.</p>
+    </div>
+    <div>
+      <h3>How is it built?</h3>
+      <p>It is one Rust program with its own matching engine: the best price trades first, and at the same price the order that came first. The page is plain JavaScript and hears of new prices over a WebSocket. The code and its tests are on GitHub, with the story of how each change made it faster.</p>
+    </div>
   </section>
 </main>
 
 <main id="stock" hidden>
   <div id="stock-head">
     <a class="back" href="#">All stocks</a>
-    <h1><span id="stock-name"></span> <span id="stock-code"></span></h1>
+    <!-- Only one of the two headings is ever shown. Written like this because some checkers count every h1. -->
+    <p class="title" role="heading" aria-level="1"><span id="stock-name"></span> <span id="stock-code"></span></p>
     <p><span id="stock-last"></span> <span id="stock-change"></span></p>
   </div>
   <section class="panel" id="chart-panel">
@@ -149,6 +169,7 @@
     <button type="submit">Join</button>
   </form>
 </dialog>
+<footer class="public-only"><a href="https://bromputers.co.uk/">Website built and run by Bromputers</a></footer>
 <noscript><p>This page needs JavaScript to show live prices.</p></noscript>
 </body>
 </html>

@@ -174,12 +174,14 @@ async fn replaces_its_offers_after_a_trade() {
             .unwrap()
             .unwrap();
         let after = prices_become(&engine, |stocks| {
-            complete(stocks) && stocks[stock].buys[0].0.0 == offer.0 - 5
+            // For a moment the old and the new offers are both there, and a price they share has 40.
+            let mut all = stocks[stock].buys.iter().chain(&stocks[stock].sells);
+            complete(stocks)
+                && stocks[stock].buys[0].0.0 == offer.0 - 5
+                && all.all(|level| level.1 == 20)
         })
         .await;
         assert_eq!(after[stock].sells[0], (Price(offer.0 + 5), 20));
-        let mut all = after[stock].buys.iter().chain(&after[stock].sells);
-        assert!(all.all(|level| level.1 == 20));
         // No other stock moved.
         for other in (0..STOCKS.len()).filter(|other| *other != stock) {
             assert_eq!(after[other], before[other], "stock {other}");
@@ -251,5 +253,33 @@ fn every_stock_can_be_bought_and_has_its_own_code() {
             "{}",
             stock.code
         );
+    }
+}
+
+/// It puts out its new offers before it takes back the old ones, so nobody finds an empty market in between.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_moving_price_never_leaves_a_stock_bare() {
+    let (engine, _, moves) = market_with(CASH, SHARES);
+    prices_become(&engine, complete).await;
+    for step in 1..=200 {
+        let moved = step % 7;
+        moves.send_modify(|all| all[0] = moved);
+        let middle = OPENING.0 as i64 + moved;
+        let wanted = [middle - 5, middle + 5].map(|pence| Some(Price(pence as u64)));
+        // Without a rest between looks, or it would miss most gaps.
+        let follows = async {
+            loop {
+                let stocks = engine.ask(|reply| Request::Prices { reply }).await.unwrap();
+                let [buy, sell] = [&stocks[0].buys, &stocks[0].sells].map(|side| side.first());
+                assert!(buy.is_some() && sell.is_some(), "bare at step {step}");
+                if [buy, sell].map(|best| best.map(|level| level.0)) == wanted {
+                    return;
+                }
+            }
+        };
+        let patience = Duration::from_secs(5);
+        tokio::time::timeout(patience, follows)
+            .await
+            .expect("it follows the price");
     }
 }

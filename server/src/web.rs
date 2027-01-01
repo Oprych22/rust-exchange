@@ -4,16 +4,21 @@
 //! Nothing here touches the market. It sends the engine thread requests and passes on the answers.
 
 use std::collections::{HashMap, VecDeque};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
-use axum::extract::State;
+use axum::body::Bytes;
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::extract::{self, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
+use axum::middleware::{Next, from_fn};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::serve::ListenerExt;
+use exchange::generator::Random;
 use exchange::types::{OrderId, Price, Quantity, Refusal, StockId, TraderId};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc::error::TrySendError;
@@ -24,16 +29,83 @@ use crate::bots::{self, Score};
 use crate::crowd::{self, SIZES};
 use crate::engine::{Engine, Reply, Request};
 use crate::messages::{FromBrowser, ScoreLine, StockLine, ToBrowser};
+use crate::names::made_up;
 use crate::stocks::STOCKS;
+use crate::visitors::{Place, Visitors};
 
 const LARGEST_MESSAGE: usize = 1_024;
-/// How often pages hear news, and how often someone's own account is sent at most.
-const NEWS_INTERVAL: Duration = Duration::from_millis(100);
-/// Each piece of news repeats the trades of this many before it, so a slow page can miss some and still get every trade.
-const NEWS_REPEATED: usize = 10;
 /// The page gives up on a connection after 10 seconds without a word (`SILENCE` in app.js).
 const HEARTBEAT: Duration = Duration::from_secs(3);
 const LONGEST_SEND: Duration = Duration::from_secs(5);
+const TOO_FAST_PAUSE: Duration = Duration::from_millis(100);
+/// A connection that has not said a word for this long has gone. Browsers answer every ping by themselves.
+const LONGEST_SILENCE: Duration = Duration::from_secs(10);
+/// Pings and pongs between two heartbeats. A page sends one pong.
+const MOST_PINGS: usize = 20;
+/// Bytes a second that one page's accounts may take on the public copy.
+const ACCOUNT_BYTES: f64 = 20_000.0;
+
+/// Most names tried for one visitor. Even with a full market nearly every first try is free.
+const NAME_TRIES: usize = 10;
+
+/// Which copy of the market this is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Mode {
+    /// On the home network: people choose their names, and anyone may use the bots' switch and the stress test.
+    Home,
+    /// Open to strangers: names are given and the controls are refused.
+    Public,
+}
+
+impl Mode {
+    /// How often pages hear news. Strangers' pages share the home's upload, and news is most of it.
+    fn news_interval(self) -> Duration {
+        match self {
+            Mode::Home => Duration::from_millis(100),
+            Mode::Public => Duration::from_millis(500),
+        }
+    }
+
+    /// Each piece of news repeats the trades of this many before it, so a slow page can miss some and still get every
+    /// trade.
+    fn news_repeated(self) -> usize {
+        match self {
+            Mode::Home => 10,
+            Mode::Public => 2,
+        }
+    }
+}
+
+/// How long to wait after sending someone's account of this many bytes. On the public copy a large one waits longer.
+pub fn account_rest(mode: Mode, bytes: usize) -> Duration {
+    match mode {
+        Mode::Home => Duration::from_millis(100),
+        // It goes to one page, so it can be quicker than the news.
+        Mode::Public => {
+            Duration::from_secs_f64(bytes as f64 / ACCOUNT_BYTES).max(Duration::from_millis(250))
+        }
+    }
+}
+
+/// On every public answer. The page may only load and reach this server, and no other site may show it in a frame.
+const PUBLIC_HEADERS: [(HeaderName, &str); 5] = [
+    (header::STRICT_TRANSPORT_SECURITY, "max-age=31536000"),
+    (
+        header::CONTENT_SECURITY_POLICY,
+        "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; \
+         connect-src 'self' wss://exchange.bromputers.co.uk; base-uri 'none'; form-action 'self'; \
+         frame-ancestors 'none'",
+    ),
+    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    (header::REFERRER_POLICY, "strict-origin-when-cross-origin"),
+    (header::X_FRAME_OPTIONS, "DENY"),
+];
+const LASTING_FILES: [&str; 4] = [
+    "/mukta-400.woff2",
+    "/mukta-600.woff2",
+    "/preview.png",
+    "/icon.svg",
+];
 
 /// What every connection shares. Cloning it copies the ways to reach things, not the things.
 #[derive(Clone)]
@@ -41,6 +113,9 @@ struct Shared {
     engine: Engine,
     bots: bots::Controls,
     crowd: crowd::Controls,
+    mode: Mode,
+    /// Nobody at home is counted.
+    visitors: Visitors,
     /// The newest news, as the text that every page gets. Empty until the engine has first answered. Only the newest is
     /// kept, so a slow page skips some instead of falling behind.
     news: watch::Receiver<Utf8Bytes>,
@@ -54,22 +129,25 @@ pub async fn serve(
     engine: Engine,
     bots: bots::Controls,
     crowd: crowd::Controls,
+    mode: Mode,
 ) -> std::io::Result<()> {
     // Send every message at once. Otherwise the system holds small ones back for up to 40 ms to send them together.
     let listener = listener.tap_io(|connection| {
         // A failure only means that it stays slower.
         let _ = connection.set_nodelay(true);
     });
-    axum::serve(listener, app(engine, bots, crowd)).await
+    axum::serve(listener, app(engine, bots, crowd, mode)).await
 }
 
 /// Must be called inside a Tokio runtime, because it starts the task that gathers news.
-fn app(engine: Engine, bots: bots::Controls, crowd: crowd::Controls) -> Router {
+fn app(engine: Engine, bots: bots::Controls, crowd: crowd::Controls, mode: Mode) -> Router {
     let (newest, news) = watch::channel(Utf8Bytes::default());
-    tokio::spawn(gather_news(engine.clone(), newest));
+    tokio::spawn(gather_news(engine.clone(), newest, mode));
 
-    Router::new()
-        .route("/", get(async || Html(include_str!("../page/index.html"))))
+    let visitors = Visitors::new();
+    let page = Bytes::from(page(mode));
+    let router = Router::new()
+        .route("/", get(async move || Html(page.clone())))
         .route(
             "/app.js",
             get(async || file("text/javascript", include_str!("../page/app.js"))),
@@ -87,14 +165,129 @@ fn app(engine: Engine, bots: bots::Controls, crowd: crowd::Controls) -> Router {
             get(async || file("font/woff2", include_bytes!("../page/mukta-600.woff2"))),
         )
         .route("/health", get(health))
-        .route("/ws", get(connect))
-        .with_state(Shared {
-            engine,
-            bots,
-            crowd,
-            news,
-            secrets: Arc::default(),
+        .route("/ws", get(connect));
+    let router = match mode {
+        Mode::Home => router,
+        Mode::Public => with_public_side(router, visitors.clone()),
+    };
+    router.with_state(Shared {
+        engine,
+        bots,
+        crowd,
+        mode,
+        visitors,
+        news,
+        secrets: Arc::default(),
+    })
+}
+
+/// The page finds out from its first line which copy it is, so nothing has to appear or disappear once it has connected.
+fn page(mode: Mode) -> String {
+    let mut page = include_str!("../page/index.html").to_string();
+    for (path, contents) in [
+        ("/app.js", include_str!("../page/app.js")),
+        ("/style.css", include_str!("../page/style.css")),
+    ] {
+        // Cloudflare and browsers may keep these for hours, so a changed file gets a new address.
+        let mut version = DefaultHasher::new();
+        contents.hash(&mut version);
+        let wanted = format!("\"{path}?v={:016x}\"", version.finish());
+        page = page.replacen(&format!("\"{path}\""), &wanted, 1);
+    }
+    if mode == Mode::Home {
+        return page;
+    }
+    let head = format!(
+        "{}<script type=\"application/ld+json\">\n{}</script>\n",
+        include_str!("../page/public/head.html"),
+        include_str!("../page/public/facts.jsonld"),
+    );
+    for (home, public) in [
+        ("<html lang=\"en\">", "<html lang=\"en\" data-public>"),
+        (
+            "<title>Rust Exchange</title>\n<link rel=\"icon\" href=\"data:,\">\n",
+            &head,
+        ),
+    ] {
+        assert!(page.contains(home), "the page has {home}");
+        page = page.replacen(home, public, 1);
+    }
+    page
+}
+
+/// What search engines, link previews and browsers ask a public site for.
+fn with_public_side(router: Router<Shared>, visitors: Visitors) -> Router<Shared> {
+    const TEXT: &str = "text/plain; charset=utf-8";
+    let text = |kind, contents: &'static str| get(async move || file(kind, contents));
+    router
+        .route(
+            "/robots.txt",
+            text(TEXT, include_str!("../page/public/robots.txt")),
+        )
+        .route(
+            "/llms.txt",
+            text(TEXT, include_str!("../page/public/llms.txt")),
+        )
+        .route(
+            "/llms-full.txt",
+            text(TEXT, include_str!("../page/public/llms-full.txt")),
+        )
+        .route(
+            "/sitemap.xml",
+            text(
+                "application/xml",
+                include_str!("../page/public/sitemap.xml"),
+            ),
+        )
+        .route(
+            "/facts.jsonld",
+            text(
+                "application/ld+json",
+                include_str!("../page/public/facts.jsonld"),
+            ),
+        )
+        .route(
+            "/icon.svg",
+            text("image/svg+xml", include_str!("../page/public/icon.svg")),
+        )
+        .route(
+            "/preview.png",
+            get(async || file("image/png", include_bytes!("../page/public/preview.png"))),
+        )
+        .fallback(async || {
+            (
+                StatusCode::NOT_FOUND,
+                Html(include_str!("../page/public/missing.html")),
+            )
         })
+        .layer(from_fn(move |request: extract::Request, next: Next| {
+            let visitors = visitors.clone();
+            async move {
+                let path = request.uri().path();
+                // Connections have limits of their own. Only this machine can leave out the address.
+                let visitor = visitor_address(request.headers())
+                    .filter(|_| path != "/ws" && path != "/health");
+                let lasting = LASTING_FILES.contains(&path);
+                let allowed = visitor.is_none_or(|visitor| visitors.may_load(visitor, now()));
+                let mut answer = if allowed {
+                    next.run(request).await
+                } else {
+                    StatusCode::TOO_MANY_REQUESTS.into_response()
+                };
+                let headers = answer.headers_mut();
+                for (name, value) in PUBLIC_HEADERS {
+                    headers.insert(name, HeaderValue::from_static(value));
+                }
+                // Cloudflare and browsers may keep these. Anything else has to fit the newest page.
+                let keep = if allowed && lasting {
+                    "public, max-age=86400"
+                } else {
+                    "no-cache"
+                };
+                headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(keep));
+                answer
+            }
+        }))
 }
 
 fn file(kind: &'static str, contents: impl IntoResponse) -> impl IntoResponse {
@@ -109,10 +302,10 @@ async fn health(State(shared): State<Shared>) -> (StatusCode, &'static str) {
     }
 }
 
-/// Asks for news ten times a second and writes it down once for everyone. So another open page makes no work for the
+/// Asks for news several times a second and writes it down once for everyone. So another open page makes no work for the
 /// engine, and here only the sending.
-async fn gather_news(engine: Engine, newest: watch::Sender<Utf8Bytes>) {
-    let mut ticks = tokio::time::interval(NEWS_INTERVAL);
+async fn gather_news(engine: Engine, newest: watch::Sender<Utf8Bytes>, mode: Mode) {
+    let mut ticks = tokio::time::interval(mode.news_interval());
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     // The number of the last trade at each of the last few ticks.
     let mut told = VecDeque::from([0]);
@@ -126,7 +319,7 @@ async fn gather_news(engine: Engine, newest: watch::Sender<Utf8Bytes>) {
             return;
         };
         told.push_back(news.last_trade);
-        if told.len() > NEWS_REPEATED {
+        if told.len() > mode.news_repeated() {
             told.pop_front();
         }
         // A trade always changes a price's figures too: the volume.
@@ -151,19 +344,54 @@ async fn connect(
     if !from_our_page(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    upgrade
+    let upgrade = upgrade
         .max_message_size(LARGEST_MESSAGE)
-        .max_frame_size(LARGEST_MESSAGE)
-        .on_upgrade(async |socket| {
-            let connection = Connection {
-                socket,
-                shared,
-                trader: None,
-                account: None,
+        .max_frame_size(LARGEST_MESSAGE);
+    let place = match shared.mode {
+        Mode::Home => None,
+        Mode::Public => {
+            let Some(address) = visitor_address(&headers) else {
+                return StatusCode::FORBIDDEN.into_response();
             };
-            // Both endings are normal: the browser went away, or it has to reconnect.
-            let _ = connection.run().await;
-        })
+            match shared.visitors.enter(address, now()) {
+                Some(place) => Some(place),
+                // A page cannot see why a connection was refused, so this one is accepted to say it.
+                None => return upgrade.on_upgrade(say_full),
+            }
+        }
+    };
+    upgrade.on_upgrade(async |socket| {
+        let connection = Connection {
+            socket,
+            shared,
+            place,
+            trader: None,
+            account: None,
+        };
+        // Both endings are normal: the browser went away, or it has to reconnect.
+        let _ = connection.run().await;
+    })
+}
+
+async fn say_full(mut socket: WebSocket) {
+    let message = "The market is full. This page tries again every 30 seconds.";
+    let full = Message::Text(text(&ToBrowser::Full { message }));
+    // It is over either way.
+    let _ = tokio::time::timeout(LONGEST_SEND, async {
+        socket.send(full).await?;
+        socket.send(Message::Close(None)).await
+    })
+    .await;
+}
+
+/// Cloudflare puts this on every request, in place of whatever the visitor sent.
+fn visitor_address(headers: &HeaderMap) -> Option<IpAddr> {
+    headers.get("CF-Connecting-IP")?.to_str().ok()?.parse().ok()
+}
+
+/// The limits use the standard clock, which Tokio's own is built on.
+fn now() -> std::time::Instant {
+    std::time::Instant::now()
 }
 
 /// Browsers let any site open a WebSocket to any other, but always say which site is asking. It must be the address
@@ -181,10 +409,27 @@ fn from_our_page(headers: &HeaderMap) -> bool {
 /// The connection is over. Returned as an error so that `?` can end it from anywhere.
 struct Closed;
 
+/// Why the market did not do what someone asked.
+enum No {
+    Busy,
+    Refused(Refusal),
+}
+
+impl From<No> for ToBrowser {
+    fn from(no: No) -> Self {
+        match no {
+            No::Busy => Self::refused("The market is busy. Try again."),
+            No::Refused(refusal) => refusal.into(),
+        }
+    }
+}
+
 /// One open page.
 struct Connection {
     socket: WebSocket,
     shared: Shared,
+    /// `None` at home, where nothing is limited.
+    place: Option<Place>,
     /// `None` while only watching.
     trader: Option<TraderId>,
     /// Changes when that trader's account does.
@@ -195,6 +440,7 @@ impl Connection {
     async fn run(mut self) -> Result<(), Closed> {
         let mut news = self.shared.news.clone();
         let mut account_due = Instant::now();
+        let (mut heard, mut pings) = (Instant::now(), 0);
         let mut switch = self.shared.bots.on.subscribe();
         let mut scores = self.shared.bots.scores.clone();
         let mut crowd = self.shared.crowd.report.clone();
@@ -215,7 +461,15 @@ impl Connection {
         loop {
             // Waits for whichever comes first and drops the other waits. C#: `Task.WhenAny`, with the rest cancelled.
             tokio::select! {
-                _ = heartbeat.tick() => self.send(ToBrowser::StillHere).await?,
+                _ = heartbeat.tick() => {
+                    // The network may keep accepting messages for a page that has gone, so one has to answer.
+                    if heard.elapsed() > LONGEST_SILENCE {
+                        return Err(Closed);
+                    }
+                    pings = 0;
+                    self.send(ToBrowser::StillHere).await?;
+                    self.send_message(Message::Ping(Bytes::new())).await?;
+                }
                 changed = news.changed() => {
                     changed.map_err(|_| Closed)?;
                     // A separate step, because the borrow holds a lock that must not be kept while sending. Cloning copies
@@ -226,8 +480,8 @@ impl Connection {
                     }
                 }
                 Ok(()) = changed_after(&mut self.account, account_due) => {
-                    self.send_account().await?;
-                    account_due = Instant::now() + NEWS_INTERVAL;
+                    let bytes = self.send_account().await?;
+                    account_due = Instant::now() + account_rest(self.shared.mode, bytes);
                 }
                 // `Ok` only matches while the other end is there, so a page works on without the bots.
                 Ok(()) = switch.changed() => self.send_bots(&mut switch, &mut scores).await?,
@@ -236,16 +490,31 @@ impl Connection {
                     let report = ToBrowser::from(&*crowd.borrow_and_update());
                     self.send(report).await?;
                 }
-                message = self.socket.recv() => match message {
-                    Some(Ok(Message::Text(text))) => self.handle(&text).await?,
-                    Some(Ok(Message::Close(_)) | Err(_)) | None => return Err(Closed),
-                    Some(Ok(_)) => {}
-                },
+                message = self.socket.recv() => {
+                    heard = Instant::now();
+                    match message {
+                        Some(Ok(Message::Text(text))) => self.handle(&text).await?,
+                        // Each ping is answered, so a flood of them would use the upload.
+                        Some(Ok(Message::Ping(_) | Message::Pong(_))) if pings < MOST_PINGS => pings += 1,
+                        Some(_) | None => return Err(Closed),
+                    }
+                }
             }
         }
     }
 
     async fn handle(&mut self, text: &str) -> Result<(), Closed> {
+        // Before reading it, which is work too.
+        if self
+            .place
+            .as_ref()
+            .is_some_and(|place| !place.may_send(now()))
+        {
+            // Hearing no more from them meanwhile keeps the answers to a flood few.
+            tokio::time::sleep(TOO_FAST_PAUSE).await;
+            let message = "Too fast. Wait a moment and try again.";
+            return self.send(ToBrowser::refused(message)).await;
+        }
         let Ok(message) = serde_json::from_str(text) else {
             return self
                 .send(ToBrowser::refused(
@@ -254,20 +523,49 @@ impl Connection {
                 .await;
         };
 
+        // Hiding these on the page is not enough: anyone can send any message.
+        if self.shared.mode == Mode::Public
+            && matches!(
+                message,
+                FromBrowser::Join { .. } | FromBrowser::Bots { .. } | FromBrowser::Stress { .. }
+            )
+        {
+            let message = "That is not possible on the public market.";
+            return self.send(ToBrowser::refused(message)).await;
+        }
+
         match (message, self.trader) {
-            (FromBrowser::Join { .. } | FromBrowser::Resume { .. }, Some(_)) => {
+            (
+                FromBrowser::Join { .. } | FromBrowser::Start | FromBrowser::Resume { .. },
+                Some(_),
+            ) => {
                 self.send(ToBrowser::refused("You have already joined."))
                     .await
             }
             (FromBrowser::Join { name }, None) => {
                 let answer = self.request(|reply| Request::Join { name, reply }).await?;
-                let Some(trader) = answer else {
-                    return Ok(());
-                };
-                let secret = new_secret();
-                self.secrets().insert(secret.clone(), trader);
-                self.welcome(trader, secret).await
+                match answer {
+                    Some(trader) => self.joined(trader).await,
+                    None => Ok(()),
+                }
             }
+            (FromBrowser::Start, None) if self.shared.mode == Mode::Home => {
+                self.send(ToBrowser::refused("Type a name to join.")).await
+            }
+            (FromBrowser::Start, None)
+                if let Some(Err(why)) = self.place.as_ref().map(|place| place.may_join(now())) =>
+            {
+                self.send(ToBrowser::refused(why)).await
+            }
+            (FromBrowser::Start, None) => match self.join_with_any_name().await? {
+                Ok(trader) => self.joined(trader).await,
+                Err(No::Refused(Refusal::MarketFull)) => {
+                    let message = "The market is full for today. You can still watch. \
+                                   A new one opens at 04:00 UK time.";
+                    self.send(ToBrowser::refused(message)).await
+                }
+                Err(no) => self.send(no.into()).await,
+            },
             (FromBrowser::Resume { secret }, None) => {
                 let known = self.secrets().get(&secret).copied();
                 match known {
@@ -291,6 +589,16 @@ impl Connection {
                 }
                 self.shared.crowd.size.send_replace(traders);
                 Ok(())
+            }
+            // The page asks again by itself after a second.
+            (FromBrowser::Chart { .. }, _)
+                if self
+                    .place
+                    .as_ref()
+                    .is_some_and(|place| !place.may_have_chart(now())) =>
+            {
+                self.send(ToBrowser::refused("Too many charts. Wait a moment."))
+                    .await
             }
             (FromBrowser::Chart { stock }, _) => {
                 let chart = self
@@ -358,24 +666,51 @@ impl Connection {
         &mut self,
         request: impl FnOnce(Reply<Result<T, Refusal>>) -> Request,
     ) -> Result<Option<T>, Closed> {
-        let (reply, answer) = oneshot::channel();
-        // Never waits for space: a busy market says so at once, rather than letting orders pile up.
-        match self.shared.engine.requests.try_send(request(reply)) {
-            Ok(()) => {}
-            Err(TrySendError::Full(_)) => {
-                self.send(ToBrowser::refused("The market is busy. Try again."))
-                    .await?;
-                return Ok(None);
-            }
-            Err(TrySendError::Closed(_)) => return Err(Closed),
-        }
-        match answer.await.map_err(|_| Closed)? {
+        match self.try_request(request).await? {
             Ok(answer) => Ok(Some(answer)),
-            Err(refusal) => {
-                self.send(refusal.into()).await?;
+            Err(no) => {
+                self.send(no.into()).await?;
                 Ok(None)
             }
         }
+    }
+
+    /// The same without telling them. Never waits for space: a busy market says so at once, rather than letting orders
+    /// pile up.
+    async fn try_request<T>(
+        &mut self,
+        request: impl FnOnce(Reply<Result<T, Refusal>>) -> Request,
+    ) -> Result<Result<T, No>, Closed> {
+        let (reply, answer) = oneshot::channel();
+        match self.shared.engine.requests.try_send(request(reply)) {
+            Ok(()) => {}
+            Err(TrySendError::Full(_)) => return Ok(Err(No::Busy)),
+            Err(TrySendError::Closed(_)) => return Err(Closed),
+        }
+        Ok(answer.await.map_err(|_| Closed)?.map_err(No::Refused))
+    }
+
+    /// Joins with the first made-up name that is free.
+    async fn join_with_any_name(&mut self) -> Result<Result<TraderId, No>, Closed> {
+        let mut random = Random::new(random_number());
+        for _ in 0..NAME_TRIES {
+            let name = made_up(&mut random);
+            match self
+                .try_request(|reply| Request::Join { name, reply })
+                .await?
+            {
+                Err(No::Refused(Refusal::NameTaken)) => {}
+                answer => return Ok(answer),
+            }
+        }
+        Ok(Err(No::Busy))
+    }
+
+    /// Gives a new account its secret.
+    async fn joined(&mut self, trader: TraderId) -> Result<(), Closed> {
+        let secret = new_secret();
+        self.secrets().insert(secret.clone(), trader);
+        self.welcome(trader, secret).await
     }
 
     /// Ties this connection to an account and sends the page everything about it.
@@ -396,15 +731,19 @@ impl Connection {
         self.send(account).await
     }
 
-    async fn send_account(&mut self) -> Result<(), Closed> {
+    /// Returns its size in bytes.
+    async fn send_account(&mut self) -> Result<usize, Closed> {
         let Some(trader) = self.trader else {
-            return Ok(());
+            return Ok(0);
         };
         let view = self
             .ask(|reply| Request::View { trader, reply })
             .await?
             .ok_or(Closed)?;
-        self.send(ToBrowser::from(&view)).await
+        let account = text(&ToBrowser::from(&view));
+        let bytes = account.len();
+        self.send_text(account).await?;
+        Ok(bytes)
     }
 
     /// Marks both as seen, because the message has both.
@@ -441,9 +780,13 @@ impl Connection {
         self.send_text(text(&message)).await
     }
 
-    /// A browser that takes too long to accept a message is treated as gone.
     async fn send_text(&mut self, text: Utf8Bytes) -> Result<(), Closed> {
-        let sending = self.socket.send(Message::Text(text));
+        self.send_message(Message::Text(text)).await
+    }
+
+    /// A browser that takes too long to accept a message is treated as gone.
+    async fn send_message(&mut self, message: Message) -> Result<(), Closed> {
+        let sending = self.socket.send(message);
         match tokio::time::timeout(LONGEST_SEND, sending).await {
             Ok(Ok(())) => Ok(()),
             Ok(Err(_)) | Err(_) => Err(Closed),
@@ -470,4 +813,11 @@ fn new_secret() -> String {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).expect("the system can give random bytes");
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// From the operating system, so nobody can work out the next one.
+fn random_number() -> u64 {
+    let mut bytes = [0; 8];
+    getrandom::fill(&mut bytes).expect("the system can give random bytes");
+    u64::from_le_bytes(bytes)
 }

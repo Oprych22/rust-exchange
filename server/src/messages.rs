@@ -19,6 +19,8 @@ pub enum FromBrowser {
     Join {
         name: String,
     },
+    /// Joins with a made-up name, on the public copy.
+    Start,
     Resume {
         secret: String,
     },
@@ -105,6 +107,10 @@ pub enum ToBrowser {
     },
     Refused {
         message: String,
+    },
+    /// The only message on a connection that there is no place for. Then it closes.
+    Full {
+        message: &'static str,
     },
     /// Sent every few seconds, so that the page can tell a quiet market from a dead connection.
     StillHere,

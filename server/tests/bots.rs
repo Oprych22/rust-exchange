@@ -133,7 +133,9 @@ fn the_bots_join_like_people() {
     assert_eq!(
         names,
         [
-            "Sparrow", "Starling", "Magpie", "Jackdaw", "Heron", "Bittern"
+            "Sparrow", "Starling", "Wren", "Robin", "Finch", "Dunnock", "Magpie", "Jackdaw",
+            "Rook", "Raven", "Jay", "Crow", "Heron", "Bittern", "Curlew", "Egret", "Avocet",
+            "Snipe"
         ]
     );
     let ann = market.join("Ann").unwrap();
@@ -144,6 +146,17 @@ fn the_bots_join_like_people() {
         );
     }
     assert_eq!(market.join("heron"), Err(Refusal::NameTaken));
+}
+
+#[test]
+fn there_are_six_bots_of_each_habit() {
+    let bots = bots::all();
+    for habit in ["Random", "Trend", "Dips"] {
+        let same = bots.iter().filter(|bot| bot.habit.name() == habit);
+        assert_eq!(same.count(), 6, "{habit}");
+    }
+    let names: std::collections::HashSet<_> = bots.iter().map(|bot| bot.name).collect();
+    assert_eq!(names.len(), 18);
 }
 
 #[tokio::test]
@@ -220,10 +233,10 @@ async fn nothing_appears_or_disappears() {
     everyone.push(market.view(market.maker).await);
     let accounts = || everyone.iter().map(|view| &view.account);
     let cash: u64 = accounts().map(|own| own.free_cash + own.held_cash).sum();
-    assert_eq!(cash, market_maker::CASH + 6 * 1_000_000);
+    assert_eq!(cash, market_maker::CASH + 18 * 1_000_000);
     for stock in 0..STOCKS.len() {
         let shares = accounts().map(|own| own.shares[stock].free + own.shares[stock].held);
-        assert_eq!(shares.sum::<u64>(), market_maker::SHARES + 6 * 20);
+        assert_eq!(shares.sum::<u64>(), market_maker::SHARES + 18 * 20);
     }
 }
 
@@ -304,7 +317,7 @@ async fn the_best_comes_first() {
     let mut market = Market::new(STOCKS.len());
     let players = bots::join(&mut market);
     // The third bot sells above the opening price, so it is ahead and the fourth, who paid, is behind.
-    for (player, side) in [(2, Side::Sell), (3, Side::Buy)] {
+    for (player, side) in [(6, Side::Sell), (7, Side::Buy)] {
         market
             .place(
                 players[player].trader,
@@ -339,9 +352,21 @@ async fn the_best_comes_first() {
             ("Magpie", 500),
             ("Sparrow", 0),
             ("Starling", 0),
+            ("Wren", 0),
+            ("Robin", 0),
+            ("Finch", 0),
+            ("Dunnock", 0),
+            ("Rook", 0),
+            ("Raven", 0),
+            ("Jay", 0),
+            ("Crow", 0),
             ("Heron", 0),
             ("Bittern", 0),
-            ("Jackdaw", -500),
+            ("Curlew", 0),
+            ("Egret", 0),
+            ("Avocet", 0),
+            ("Snipe", 0),
+            ("Jackdaw", -500)
         ]
     );
 }

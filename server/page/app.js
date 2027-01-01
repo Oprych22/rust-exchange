@@ -8,8 +8,15 @@ const RECENT_KEPT = 50;
 const RETRY_SECONDS = [1, 2, 4, 5];
 // The server says something at least every 3 seconds. After this many milliseconds of silence it has gone.
 const SILENCE = 10000;
+// Only when there are too many pages open: see `full`.
+const FULL_RETRY_SECONDS = 30;
 const LOST = "Connection lost. These prices are old. Trying again…";
 const SECRET = "market-secret";
+
+// Which copy this is. The server says so on the page's first line.
+const PUBLIC = "public" in document.documentElement.dataset;
+const TITLE = document.title;
+const BEST_BOTS = 5;
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,6 +24,7 @@ const $ = (id) => document.getElementById(id);
 
 let socket = null;
 let failures = 0;
+let full = false; // the server had no place for this page
 let lastHeard = 0;
 let stocks = []; // {code, name, opening}
 let books = []; // {buys, sells, last, high, low, volume}, in the same order
@@ -157,7 +165,8 @@ function connect() {
     const message = JSON.parse(event.data);
     // Only now is it certain that the connection works.
     failures = 0;
-    if ($("notice").textContent === LOST) notice("");
+    if (full || $("notice").textContent === LOST) notice("");
+    full = false;
     hear[message.type]?.(message);
   };
   socket.onclose = lost;
@@ -173,10 +182,11 @@ function lost() {
   }
   asked = [];
   justPlaced = null;
-  notice(LOST);
-  const wait = RETRY_SECONDS[Math.min(failures, RETRY_SECONDS.length - 1)];
+  if (!full) notice(LOST);
+  const wait = full ? FULL_RETRY_SECONDS : RETRY_SECONDS[Math.min(failures, RETRY_SECONDS.length - 1)];
   failures += 1;
   setTimeout(connect, wait * 1000);
+  showMe();
   showTicket();
   showBots();
   showStress();
@@ -189,7 +199,11 @@ setInterval(() => socket && Date.now() - lastHeard > SILENCE && lost(), 1000);
 function leave() {
   myName = null;
   account = null;
-  notice("The market has restarted, so everyone starts again. Join to keep trading.");
+  notice(
+    PUBLIC
+      ? "A new market has opened, so everyone starts again."
+      : "The market has restarted, so everyone starts again. Join to keep trading.",
+  );
 }
 
 // Joining or rejoining in one tab changes the others. This only hears about other tabs.
@@ -214,6 +228,7 @@ function askForChart() {
 const hear = {
   stocks(message) {
     stocks = message.stocks;
+    $("market").classList.remove("full");
     buildGrid();
     followAddress();
   },
@@ -224,7 +239,7 @@ const hear = {
     showRecent();
     showLines();
   },
-  // Ten times a second while anything changes. It may skip some, and it repeats the last trades.
+  // Several times a second while anything changes. It may skip some, and it repeats the last trades.
   news(message) {
     const before = books;
     books = message.stocks;
@@ -266,10 +281,13 @@ const hear = {
     showStockTrades();
   },
   joined(message) {
-    asked.shift();
+    const request = asked.shift();
     localStorage.setItem(SECRET, message.secret);
     myName = message.name;
-    notice("");
+    if (request?.type === "start") {
+      const next = open === null ? " Pick a stock to trade." : "";
+      notice(`You are ${myName}, with £10,000 and 20 shares of every stock.${next}`, true);
+    } else notice("");
     $("join-dialog").close();
   },
   join_again() {
@@ -305,11 +323,19 @@ const hear = {
     asked.shift();
     notice("");
   },
+  // The connection closes after this, and tries again later.
+  full(message) {
+    notice(message.message);
+    full = true;
+    // Empty tables would look broken. A page that was open before keeps what it shows.
+    $("market").classList.toggle("full", stocks.length === 0);
+  },
   refused(message) {
     const request = asked.shift();
     if (request?.type === "join") problem("name", message.message);
     else if (request?.type === "place") result(message.message, true);
     else if (request?.type === "chart") setTimeout(() => open === request.stock && !chart && askForChart(), 1000);
+    else if (request?.type === "resume") setTimeout(() => !account && connected() && ask(request), 1000);
     else notice(message.message);
     // Makes the button work again.
     if (request?.type === "cancel") showOrders();
@@ -327,8 +353,9 @@ function whatHappened({ order, side, stock, quantity }) {
   return `${did} ${number(done)} ${code}. The other ${number(left)} are waiting for a match.`;
 }
 
-function notice(text) {
+function notice(text, good = false) {
   setText($("notice"), text);
+  $("notice").classList.toggle("good", good);
 }
 
 // ---- Which page is open ----
@@ -342,10 +369,12 @@ function followAddress() {
 
   $("market").hidden = open !== null;
   $("stock").hidden = open === null;
-  document.title = open === null ? "Rust Exchange" : `${stocks[open].code} ${stocks[open].name}, Rust Exchange`;
+  document.title = open === null ? TITLE : `${stocks[open].code} ${stocks[open].name}, Rust Exchange`;
   if (open !== null) {
     if (moved || chart?.stock !== open) askForChart();
     if (moved) {
+      // The welcome, which says to pick a stock.
+      if ($("notice").classList.contains("good")) notice("");
       closeTicket();
       ticketStock = open;
       fillTicket(null);
@@ -641,7 +670,7 @@ function showOrders() {
   ];
   const all = (account?.orders ?? []).toReversed();
   const nothing = !account
-    ? "Join the market to place orders."
+    ? PUBLIC ? "Start trading to place orders." : "Join the market to place orders."
     : "No orders waiting.";
   const withStock = [["Stock", "left", (order) => stockLink(order.stock)], ...columns];
   redraw($("all-orders"), all.length ? list(withStock, all) : make("p", "empty", nothing));
@@ -654,7 +683,7 @@ function showOrders() {
 function showBots() {
   $("bots-switch").disabled = !connected() || !bots;
   if (!bots) return;
-  setText($("bots-title"), `Bots are ${bots.on ? "on" : "off"}`);
+  setText($("bots-title"), PUBLIC ? "Bots, best first" : `Bots are ${bots.on ? "on" : "off"}`);
   setText($("bots-switch"), `Turn ${bots.on ? "off" : "on"}`);
   const columns = [
     ["Bot", "left", (bot) => bot.name],
@@ -662,8 +691,17 @@ function showBots() {
     ["Worth", "", (bot) => `£${money(bot.worth)}`],
     ["Against doing nothing", "", aheadText],
   ];
-  $("bots").replaceChildren(list(columns, bots.scores));
+  const all = $("bots-all").getAttribute("aria-expanded") === "true";
+  $("bots-all").hidden = bots.scores.length <= BEST_BOTS;
+  setText($("bots-all"), all ? "Show the best" : `Show all ${bots.scores.length}`);
+  $("bots").classList.toggle("all", all);
+  $("bots").replaceChildren(list(columns, all ? bots.scores : bots.scores.slice(0, BEST_BOTS)));
 }
+
+$("bots-all").addEventListener("click", ({ currentTarget }) => {
+  currentTarget.setAttribute("aria-expanded", String(currentTarget.getAttribute("aria-expanded") !== "true"));
+  showBots();
+});
 
 function aheadText({ ahead }) {
   const sign = ahead > 0 ? "+" : ahead < 0 ? "−" : "";
@@ -724,7 +762,7 @@ $("stress-sizes").addEventListener("click", (event) => {
 
 function showMe() {
   $("me").hidden = !account;
-  $("join-open").hidden = Boolean(account) || !connected() || localStorage.getItem(SECRET) !== null;
+  $("join-open").hidden = Boolean(account) || !connected() || stocks.length === 0 || localStorage.getItem(SECRET) !== null;
   if (!account || stocks.length === 0) return;
   const shares = account.shares.reduce((sum, own, stock) => sum + (own.free + own.held) * lastPrice(stock), 0);
   setText($("my-name"), `${myName}, worth`);
@@ -1021,7 +1059,7 @@ function showTicket() {
   setText($("have-label"), side === "buy" ? "Your free cash" : "Your free shares");
   const have = !account ? "–" : side === "buy" ? `£${money(account.free_cash)}` : number(account.shares[ticketStock].free);
   setText($("have"), have);
-  setText($("send"), account ? `${verb}${quantity ? ` ${number(quantity)}` : ""} ${code}` : "Join to trade");
+  setText($("send"), account ? `${verb}${quantity ? ` ${number(quantity)}` : ""} ${code}` : PUBLIC ? "Start trading" : "Join to trade");
   $("send").disabled = !connected() || asked.some((request) => request.type === "place");
 }
 
@@ -1065,10 +1103,16 @@ $("phone-bar").addEventListener("click", (event) => {
 // ---- Joining ----
 
 function openJoin() {
+  if (!connected()) return;
   // Joined in another tab: a second name would throw the first account away.
   const secret = localStorage.getItem(SECRET);
   if (secret) {
     ask({ type: "resume", secret });
+    return;
+  }
+  if (PUBLIC) {
+    // A second press before the answer would only be refused.
+    if (!asked.some((request) => request.type === "start")) ask({ type: "start" });
     return;
   }
   problem("name", "");
@@ -1086,5 +1130,6 @@ $("join").addEventListener("submit", (event) => {
 addEventListener("hashchange", followAddress);
 $("ticket-panel").append(ticket);
 showRanges();
+if (PUBLIC) setText($("bots-title"), "Bots, best first");
 notice("");
 connect();

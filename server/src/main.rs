@@ -1,4 +1,5 @@
 //! Runs the market. `MARKET_ADDR` sets the address; the default can only be reached from this machine.
+//! `MARKET_PUBLIC=1` makes it the copy that strangers use, which only a tunnel on this machine may reach.
 
 use std::error::Error;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -7,13 +8,27 @@ use exchange::market::Market;
 use market_server::bots::{self, PACE};
 use market_server::crowd::{self, Report};
 use market_server::stocks::STOCKS;
-use market_server::{engine, market_maker, web};
+use market_server::web::{self, Mode};
+use market_server::{engine, market_maker};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let address = std::env::var("MARKET_ADDR").unwrap_or_else(|_| "127.0.0.1:8132".to_string());
+    let mode = match std::env::var("MARKET_PUBLIC").as_deref() {
+        Ok("1") => Mode::Public,
+        Ok(other) => return Err(format!("MARKET_PUBLIC is 1 or not given, not {other:?}").into()),
+        Err(_) => Mode::Home,
+    };
+
+    // First, so that a wrong address ends it before anything has started.
+    let listener = TcpListener::bind(&address).await?;
+    let address = listener.local_addr()?;
+    // The tunnel says who each visitor is. Anyone who could reach this directly could say they are someone else.
+    if mode == Mode::Public && !address.ip().is_loopback() {
+        return Err(format!("the public market must listen on 127.0.0.1, not {address}").into());
+    }
 
     let mut market = Market::new(STOCKS.len());
     let maker = market
@@ -23,7 +38,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let engine = engine::start(market);
 
     let (moves, drift) = watch::channel(vec![0; STOCKS.len()]);
-    let (on, switch) = watch::channel(false);
+    let (on, switch) = watch::channel(mode == Mode::Public);
     let (send_scores, scores) = watch::channel(Vec::new());
     let bot_controls = bots::Controls { on, scores };
     let (size, _) = watch::channel(0);
@@ -35,12 +50,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // A different game each time.
     let seed = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
 
-    let listener = TcpListener::bind(&address).await?;
-    println!("Market open on http://{}", listener.local_addr()?);
+    println!("Market open on http://{address}");
 
     // A page that cannot trade is worse than no page, so the program ends with its engine and gets restarted.
     tokio::select! {
-        ended = web::serve(listener, engine.clone(), bot_controls, crowd_controls) => Ok(ended?),
+        ended = web::serve(listener, engine.clone(), bot_controls, crowd_controls, mode) => Ok(ended?),
         // Only ends if the engine does. It runs here, not as its own task, so that a panic in it ends the program too.
         () = market_maker::run(engine.clone(), maker, drift) => Err("the market maker stopped".into()),
         () = bots::run(engine.clone(), &players, switch, moves, PACE, seed) => Err("the bots stopped".into()),

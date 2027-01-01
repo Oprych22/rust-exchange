@@ -2,7 +2,7 @@
 //! `bot_trial [seeds] [turns]`.
 //!
 //! It drives the market directly, with no threads inside a game and no waiting, so a seed always gives the same result.
-//! 11,000 turns are about an hour of real play: six bots taking a turn every 2 seconds on average.
+//! 40,000 turns are about an hour of real play: 18 bots taking a turn every 1.6 seconds on average.
 
 use std::process::ExitCode;
 
@@ -29,7 +29,7 @@ fn main() -> ExitCode {
     let mut arguments = std::env::args().skip(1).map(|text| text.parse::<u64>());
     let (Ok(seeds), Ok(turns)) = (
         arguments.next().unwrap_or(Ok(200)),
-        arguments.next().unwrap_or(Ok(11_000)),
+        arguments.next().unwrap_or(Ok(40_000)),
     ) else {
         eprintln!("usage: bot_trial [seeds] [turns]");
         return ExitCode::FAILURE;
@@ -160,7 +160,7 @@ fn take_turn(
         .map_or(Vec::new(), |placed| placed.trades)
 }
 
-/// The same steps as the market maker's, without the engine thread.
+/// Ends with the same offers as the market maker's, without the engine thread.
 fn replace_offers(market: &mut Market, maker: TraderId, stock: StockId, moved: i64) -> Vec<Trade> {
     cancel_orders(market, maker, stock);
     let account = market.view(maker).expect("it has an account").account;
@@ -205,7 +205,7 @@ fn report(games: &[Game]) {
     let mut totals = [0; HABITS.len()];
     let mut quiet = 0;
     for game in games {
-        // What the two bots with a habit made together.
+        // What the bots with a habit made together.
         let ahead = HABITS.map(|habit| {
             let same = game.scores.iter().filter(|score| score.habit == habit);
             same.map(|score| score.ahead).sum::<i64>()

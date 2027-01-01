@@ -47,7 +47,12 @@ header {
 #me dd { font-weight: 600; }
 #join-open, #join button[type=submit] { background: var(--ink); color: var(--ground); font-weight: 600; padding: .45rem 1rem; border-radius: 3px; }
 #notice { padding: .4rem 1rem; background: var(--raised); color: var(--warn); }
+#notice.good { color: var(--ink); }
 #notice:empty { display: none; }
+/* Two copies of the market share this page: see `Mode` in web.rs. */
+:root[data-public] .home-only, :root:not([data-public]) .public-only { display: none !important; }
+#intro { grid-column: 1 / -1; padding: .1rem .5rem; }
+#intro a { white-space: nowrap; }
 
 main { display: grid; gap: .5rem; padding: .5rem; }
 .panel { background: var(--panel); min-width: 0; padding: .6rem .75rem .75rem; }
@@ -80,6 +85,9 @@ td:has(> .price) { padding: 0; }
 #market .scroll { height: 9.25rem; }
 #trades-count { font-weight: 400; color: var(--muted); margin-left: .5rem; }
 .bots-top { display: flex; justify-content: space-between; align-items: center; }
+#bots-all { background: var(--raised); padding: 0 .9rem; border-radius: 3px; }
+#bots-all:hover { background: var(--line); }
+#market #bots.all { height: auto; max-height: none; }
 #bots-switch { background: var(--ink); color: var(--ground); font-weight: 600; padding: 0 .9rem; border-radius: 3px; }
 /* The stress test: one row. The figures join it once there are any. */
 #stress-panel { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 2rem; padding-block: .4rem; }
@@ -124,6 +132,14 @@ td:has(> .price) { padding: 0; }
 svg .up, svg .down, svg .same { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 svg .opening { stroke: var(--muted); stroke-dasharray: 2 4; }
 
+/* Only on the public copy */
+#market.full .panel { display: none; }
+#about { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem 2rem; padding: 1.5rem .75rem .75rem; }
+#about h2 { grid-column: 1 / -1; font-size: 1.15rem; }
+#about h3 { margin: 0 0 .25rem; font-size: 1rem; font-weight: 600; }
+#about p { max-width: 60ch; line-height: 1.5; }
+footer { padding: .75rem 1.25rem 1.25rem; }
+
 /* Bids and offers meet in the middle. */
 #book th:nth-child(2) { color: var(--bid-ink); }
 #book th:nth-child(3) { color: var(--offer-ink); }
@@ -136,7 +152,7 @@ svg .opening { stroke: var(--muted); stroke-dasharray: 2 4; }
 }
 #stock-head { grid-area: head; padding: .4rem .75rem; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.5rem; }
 .back { flex-basis: 100%; color: var(--muted); }
-#stock h1 { font-size: 1.5rem; font-weight: 600; }
+#stock .title { font-size: 1.5rem; font-weight: 600; }
 #stock-code { color: var(--muted); font-weight: 400; }
 #stock-last { font-size: 2rem; font-weight: 600; }
 #chart-panel { grid-area: chart; }
@@ -197,6 +213,7 @@ dialog form[method=dialog] { float: right; }
 @media (max-width: 1100px) {
   #market { grid-template-columns: 1fr 1fr; }
   #bots-panel { grid-column: 1 / -1; }
+  #about { grid-template-columns: minmax(0, 1fr); }
   #market #bots { height: auto; max-height: none; }
   #stock {
     grid-template-columns: 1fr 1fr;
@@ -219,7 +236,8 @@ dialog form[method=dialog] { float: right; }
   #grid .last { font-size: 1rem; }
   .scroll th, .scroll td { padding-inline: .35rem; }
   .cancel { padding: .4rem .7rem; }
-  #bots-switch { padding: .4rem .9rem; }
+  #bots-switch, #bots-all { padding: .4rem .9rem; }
+  #intro, #notice, footer { padding-inline: .75rem; }
   .stress-top { min-width: 0; width: 100%; justify-content: space-between; }
   #stress-sizes { margin-left: 0; flex-wrap: wrap; }
   #stress-sizes button { padding: .4rem .7rem; }
@@ -229,6 +247,9 @@ dialog form[method=dialog] { float: right; }
     grid-template-columns: minmax(0, 1fr); padding-bottom: 5rem;
     grid-template-areas: "head" "chart" "orders" "book" "facts" "trades";
   }
+  /* The footer comes after this page, and has to stay clear of the fixed buttons. */
+  :root[data-public] #stock { padding-bottom: 0; }
+  #stock:not([hidden]) ~ footer { padding-bottom: 6rem; }
   #ticket-panel { display: none; }
   #chart { height: 15rem; }
   #phone-bar {

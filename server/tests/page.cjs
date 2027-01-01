@@ -4,13 +4,15 @@
 "use strict";
 const { chromium } = require(process.env.PLAYWRIGHT ?? "playwright-core");
 const { spawn } = require("node:child_process");
+const net = require("node:net");
 const path = require("node:path");
 
 const PROGRAM = path.join(__dirname, "../../target/debug/market-server");
 const running = new Set();
 
-async function startServer(port) {
-  const server = spawn(PROGRAM, { env: { ...process.env, MARKET_ADDR: `127.0.0.1:${port}` } });
+async function startServer(port, isPublic) {
+  const env = { ...process.env, MARKET_ADDR: `127.0.0.1:${port}`, ...(isPublic && { MARKET_PUBLIC: "1" }) };
+  const server = spawn(PROGRAM, { env });
   running.add(server);
   await new Promise((ready, failed) => {
     server.stdout.once("data", ready);
@@ -19,8 +21,28 @@ async function startServer(port) {
   return server;
 }
 
+// Stands in for Cloudflare and its tunnel: says where each visitor comes from, on the first request of each connection.
+// A WebSocket always has a connection of its own.
+function startTunnel(port, to) {
+  const tunnel = net.createServer((visitor) => {
+    const server = net.connect(to, "127.0.0.1");
+    visitor.once("data", (first) => {
+      const end = first.indexOf("\r\n") + 2;
+      server.write(Buffer.concat([first.subarray(0, end), Buffer.from("CF-Connecting-IP: 192.0.2.1\r\n"), first.subarray(end)]));
+      visitor.pipe(server);
+    });
+    server.pipe(visitor);
+    for (const [one, other] of [[visitor, server], [server, visitor]]) {
+      one.on("error", () => other.destroy());
+      one.on("close", () => other.destroy());
+    }
+  });
+  return new Promise((ready) => tunnel.listen(port, "127.0.0.1", () => ready(tunnel)));
+}
+
 async function stopServer(server) {
   running.delete(server);
+  if (server.exitCode !== null || server.signalCode !== null) return; // the scenario stopped it
   const gone = new Promise((done) => server.once("exit", done));
   server.kill("SIGKILL");
   await gone;
@@ -218,8 +240,12 @@ const scenarios = {
     for (const page of [computer, phone]) {
       await shows(page, "#bots-title", /^Bots are off$/);
       await shows(page, "#bots-switch", /^Turn on$/);
+      equal(await page.locator("#bots tbody tr").count(), 5, "the best bots");
+      await page.click("#bots-all");
       await shows(page, "#bots", /Heron\s+Dips\s+£23,976\.00\s+£0\.00/);
-      equal(await page.locator("#bots tbody tr").count(), 6, "bots in the table");
+      equal(await page.locator("#bots tbody tr").count(), 18, "all bots");
+      await page.click("#bots-all");
+      equal(await page.locator("#bots tbody tr").count(), 5, "the best bots again");
     }
     await shows(computer, "#all-trades", /Nothing has traded/);
 
@@ -227,8 +253,10 @@ const scenarios = {
     await phone.click("#bots-switch");
     for (const page of [computer, phone]) await shows(page, "#bots-title", /^Bots are on$/);
     await shows(computer, "#all-trades", /\d\d:\d\d:\d\d/, 15000);
+    await computer.click("#bots-all"); // the best five may all be ahead
     await computer.waitForSelector("#bots .down", { timeout: 15000 });
     await shows(computer, "#bots", /−£\d/);
+    await computer.click("#bots-all");
     const later = await open();
     await shows(later, "#bots-title", /^Bots are on$/);
 
@@ -401,6 +429,19 @@ const scenarios = {
     equal(await ann.innerText("#notice"), "", "the notice has gone");
     await go(ann, "TDW");
     await shows(ann, "#chart", /starts with the first trade/);
+    // Coming back to an account.
+    busy.add("resume");
+    await ann.reload();
+    await shows(ann, "#me", /Ann/);
+  },
+
+  async "at home the stress test is last and the introduction is hidden"({ open }) {
+    const page = await open();
+    for (const id of ["#intro", "#about", "footer"]) equal(await page.isVisible(id), false, `${id} at home`);
+    const top = async (id) => (await page.locator(id).boundingBox()).y;
+    for (const id of ["#bots-panel", "#orders-panel", "#trades-panel"]) {
+      equal((await top("#stress-panel")) > (await top(id)), true, `the stress test is below ${id}`);
+    }
   },
 
   async "a stalled connection is noticed"({ open, server }) {
@@ -414,8 +455,114 @@ const scenarios = {
   },
 };
 
-async function run(browser, name, scenario, port) {
-  let server = await startServer(port);
+const WELCOME = /^You are [A-Z][a-z]+ [A-Z][a-z]+ \d\d, with £10,000 and 20 shares of every stock\./;
+const nameOf = async (page) => (await page.innerText("#my-name")).replace(/, worth$/, "");
+
+// The same page on the copy that strangers use.
+const publicScenarios = {
+  async "a visitor trades after one press"({ open }) {
+    const visitor = await open();
+    for (const id of ["#stress-panel", "#bots-switch", "#join-dialog"]) equal(await visitor.isVisible(id), false, `${id} in public`);
+    await shows(visitor, "#all-orders", /^Start trading to place orders\.$/);
+    await shows(visitor, "#all-trades", /\d\d:\d\d:\d\d/, 15000); // the bots are on
+    equal(await visitor.innerText("#join-open"), "Start trading", "the button");
+    await visitor.click("#join-open");
+    await shows(visitor, "#notice", WELCOME);
+    await shows(visitor, "#notice", new RegExp(await nameOf(visitor)));
+    await shows(visitor, "#notice", /Pick a stock to trade\.$/);
+    await pressOffer(visitor);
+    await shows(visitor, "#notice", /^$/);
+    equal(await visitor.isVisible("#intro"), false, "the introduction on a stock's page");
+    await visitor.fill("#price", "150"); // the price may move before the press
+    await visitor.click("#send");
+    await shows(visitor, "#result", /Bought 10 TDW/);
+  },
+
+  async "a visitor gets one account"({ open }) {
+    const one = await open();
+    const two = await open({}, one);
+    await one.dblclick("#join-open", { noWaitAfter: true }).catch(() => {}); // it goes away after the first press
+    await shows(one, "#me", /worth/);
+    await shows(two, "#me", /worth/);
+    const name = await nameOf(one);
+    equal(await nameOf(two), name, "the name in the other tab");
+    await one.waitForTimeout(500);
+    await shows(one, "#notice", WELCOME);
+    equal(await nameOf(one), name, "the name afterwards");
+    await one.reload();
+    await shows(one, "#me", new RegExp(name));
+  },
+
+  async "a new market explains itself"({ open, restart }) {
+    const visitor = await open();
+    await visitor.click("#join-open");
+    await shows(visitor, "#me", /worth/);
+    await restart();
+    await shows(visitor, "#notice", /^A new market has opened, so everyone starts again\.$/, 9000);
+    await visitor.click("#join-open");
+    await shows(visitor, "#notice", WELCOME);
+  },
+
+  async "a full market says so and tries again"({ open, url }) {
+    const pages = [];
+    for (let count = 0; count < 5; count++) pages.push(await open());
+    const late = await pages[0].context().newPage();
+    await late.clock.install();
+    await late.goto(url);
+    await shows(late, "#notice", /^The market is full\. This page tries again every 30 seconds\.$/);
+    for (const id of ["#join-open", "#grid-panel", "#bots-panel", "#trades-panel"]) equal(await late.isVisible(id), false, `${id} while full`);
+    equal(await late.isVisible("#intro"), true, "the introduction while full");
+    await late.clock.runFor(6000); // longer than it waits after a lost connection
+    await shows(late, "#notice", /^The market is full/);
+    await pages[1].close();
+    await late.clock.runFor(31000);
+    await shows(late, "#grid", /TDW[^]*?\d\.\d\d/);
+    await shows(late, "#notice", /^$/);
+    await shows(late, "#bots-title", /^Bots, best first$/);
+    equal(await late.isVisible("#join-open"), true, "the button afterwards");
+  },
+
+  async "nothing can be pressed without a connection"({ open, server }) {
+    const visitor = await open();
+    await stopServer(server());
+    await shows(visitor, "#notice", /^Connection lost/);
+    equal(await visitor.isVisible("#join-open"), false, "the button");
+    await visitor.evaluate(() => openJoin()); // as if pressed just before
+  },
+
+  async "the public page fits"({ open }) {
+    const phone = await open({ width: 390, height: 844 });
+    for (const id of ["#intro", "#join-open", "#grid tbody tr:first-child"]) {
+      const box = await phone.locator(id).boundingBox();
+      equal(box.y + box.height <= 844, true, `${id} shows without scrolling`);
+    }
+    equal(await phone.getAttribute("#intro a", "href"), "https://github.com/Oprych22/rust-exchange", "the code");
+    equal(await phone.locator("#about h3").count(), 3, "questions");
+    equal(await phone.getAttribute("footer a", "href"), "https://bromputers.co.uk/", "the footer's link");
+    equal(await phone.locator("#bots tbody tr").count(), 5, "the best bots");
+    await phone.click("#bots-all");
+    equal(await phone.locator("#bots tbody tr").count(), 18, "all bots");
+    await go(phone, "TDW");
+    await shows(phone, "#stock-trades", /\d\d:\d\d:\d\d/, 15000); // the page has its full height
+    // In one step, because each new trade makes the page taller.
+    const clear = await phone.evaluate(() => {
+      scrollTo(0, document.body.scrollHeight);
+      const edge = (selector) => document.querySelector(selector).getBoundingClientRect();
+      return edge("footer a").bottom <= edge("#phone-bar").top;
+    });
+    equal(clear, true, "the footer is clear of the buttons");
+    await go(phone, "");
+    for (const width of [320, 390, 701, 1101, 1366, 1920]) {
+      await phone.setViewportSize({ width, height: 800 });
+      equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `fits ${width}`);
+    }
+  },
+};
+
+async function run(browser, name, scenario, port, isPublic) {
+  let server = await startServer(port, isPublic);
+  const tunnel = isPublic && (await startTunnel(port + 100, port));
+  const url = `http://127.0.0.1:${isPublic ? port + 100 : port}/`;
   const errors = [];
   const open = async ({ touch = false, ...viewport } = {}, sameBrowserAs, prepare) => {
     const size = { width: 1366, height: 768, ...viewport };
@@ -424,16 +571,16 @@ async function run(browser, name, scenario, port) {
     page.setDefaultTimeout(5000);
     page.on("pageerror", (error) => errors.push(error.message));
     await prepare?.(page);
-    await page.goto(`http://127.0.0.1:${port}/`);
+    await page.goto(url);
     await shows(page, "#grid", /TDW[^]*?\d\.\d\d/); // the prices have arrived
     return page;
   };
   const restart = async () => {
     await stopServer(server);
-    server = await startServer(port);
+    server = await startServer(port, isPublic);
   };
   try {
-    await scenario({ open, restart, server: () => server });
+    await scenario({ open, restart, url, server: () => server });
     if (errors.length) throw new Error(`errors on the page: ${errors.join("; ")}`);
     console.log(`ok      ${name}`);
     return true;
@@ -441,6 +588,7 @@ async function run(browser, name, scenario, port) {
     console.log(`FAILED  ${name}\n        ${error.message.split("\n")[0]}`);
     return false;
   } finally {
+    if (tunnel) tunnel.close();
     await stopServer(server);
   }
 }
@@ -448,7 +596,8 @@ async function run(browser, name, scenario, port) {
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome" });
   try {
-    const all = Object.entries(scenarios).map(([name, scenario], place) => run(browser, name, scenario, 18140 + place));
+    const both = [...Object.entries(scenarios), ...Object.entries(publicScenarios)];
+    const all = both.map(([name, scenario], place) => run(browser, name, scenario, 18140 + place, name in publicScenarios));
     if (!(await Promise.all(all)).every(Boolean)) process.exitCode = 1;
   } finally {
     await browser.close();

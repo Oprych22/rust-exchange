@@ -338,6 +338,34 @@ same session as change 11, with one page open and the bots off:
 - The market alone manages about 11.5 million a second on `mixed-1`, so most of the time here goes on passing requests and answers between threads. That is a
   guess from the two figures; it has not been profiled.
 
+## A busier market without gaps (2027-01-01)
+
+Home server (i5-9500), while other projects were running, `cargo run --release -p market-server --bin time_gaps`: the real market with its bots for
+50 seconds, looked at every 5 ms. A gap is a stock with no bid or no offer at that moment.
+
+| Version | Trades a second | Gaps in about 80,000 looks |
+|---|---|---|
+| 6 bots, a turn every 1 to 3 seconds | 1.10 | 1 |
+| 18 bots, a turn every 0.8 to 2.4 seconds | 4.73 | 4 |
+| The same, and the market maker puts out new offers before taking back the old ones | 4.61 | 0 |
+
+The gaps were too few to compare closely, but `a_moving_price_never_leaves_a_stock_bare` looks without a rest and always found one before the last change.
+A price that moves more than 9p at once still leaves one, as the new offers would trade with the old ones.
+
+## The public copy, full (2027-01-01)
+
+Home server (i5-9500), load average about 12 from other projects, the server held to one core and 512 MB. `time_visitors 127.0.0.1:8135 60`: 100 pages, the most allowed,
+from 20 visitors who each trade once a second. All of it goes out over the home's upload.
+
+| Version | Mbit/s in all | Slowest answer |
+|---|---|---|
+| News 4 times a second, each with the trades of the last 10 | 15.4 | 65 ms |
+| News twice a second, each with the trades of the last 2 | 6.2 | 18 ms |
+| The bots' scores every 5 seconds, not every second | 5.4 | 21 ms |
+
+It used 1 second of processor time in the minute, and 21 MB. So the upload is the limit, not the server: 1,000 pages would need about 54 Mbit/s. Sending only what
+changed, or compressing it, would come before more pages. These figures leave out what the tunnel adds.
+
 ## What the engine figure does not show
 
 - On `mixed-1` about a third of the commands are rejected, mostly cancels of orders that have already finished. Those are

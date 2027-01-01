@@ -4,6 +4,8 @@ A small stock exchange in Rust: a matching engine, a live market in the browser,
 started simple and correct, then became 3 to 4 times faster, and the market around it 2.8 times faster, one measured change at a time. With 1,000 pages open, the server now takes about 95 times
 as many orders as before.
 
+**Try it: [exchange.bromputers.co.uk](https://exchange.bromputers.co.uk).** Trade against 18 bots with made-up money. A new market starts every day at 04:00 UK time.
+
 ![The market screen: eight made-up stocks with their prices, a stress test with 10,000 made-up traders, and the bots](docs/market.png)
 
 ## How it got faster
@@ -61,7 +63,8 @@ npm install --no-save playwright-core && cargo build -p market-server && node se
 
 - Everything is in memory: a restart starts a new market.
 - The market runs on one processor core. It keeps a little memory for every stock a trader has ever used, and never gives it back.
-- There are no passwords and no limit on requests, so run it on your own machine or network, not on the internet.
+- There are no passwords. Run by itself it has no limit on requests either, so keep it on your own machine or network. The public site is the same
+  program with `MARKET_PUBLIC=1`, which adds limits for each visitor (`server/src/visitors.rs`) and expects a Cloudflare Tunnel in front.
 - Only limit orders, whole numbers of shares and made-up money.
 - An order at a new price is slow once a stock has many thousands of prices in use. The speed page says when, and why it is
   worth it.
@@ -69,7 +72,7 @@ npm install --no-save playwright-core && cargo build -p market-server && node se
 ## How AI was used
 
 I built this in December 2026 to learn Rust, with Claude Code. I wrote the engine's types, the waiting orders and the matching. Claude Code
-wrote the tests, the cancels, the file reader, the web market, the bots and the speed changes. I chose what to build and approved
+wrote the tests, the cancels, the file reader, the web market, the bots, the public site and the speed changes. I chose what to build and approved
 the designs, and I reviewed the code at every commit.
 
 This is a copy without its history. The private repository also has the working notes.
